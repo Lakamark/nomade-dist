@@ -480,3 +480,38 @@ func TestRepositoryResolveSubtreeRejectsInvalidArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestRepositoryWrapsGitFailureInCommandError(t *testing.T) {
+	t.Parallel()
+
+	repository := NewRepository(t.TempDir())
+
+	_, err := repository.Run(
+		context.Background(),
+		"nomadrelay-invalid-command",
+	)
+
+	if err == nil {
+		t.Fatal("expected Git command to fail")
+	}
+
+	var commandError *CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected a CommandError, got %T", err)
+	}
+
+	if commandError.Command != "nomadrelay-invalid-command" {
+		t.Errorf("unexpected command %q", commandError.Command)
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected an exec.ExitError, got %T", err)
+	}
+
+	if exitError.ExitCode() == 0 {
+		t.Error("expected a non-zero Git exit code")
+	}
+}

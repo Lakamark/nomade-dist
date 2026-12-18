@@ -96,7 +96,7 @@ func (r *Repository) ResolveSubtree(
 	return r.ResolveTree(ctx, object)
 }
 
-// Run executes a Git command and returns its standard output.
+// Run executes a Git command and preserves its underlying errors.
 func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.directory
@@ -104,22 +104,36 @@ func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
 
 	output, err := cmd.Output()
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return "", fmt.Errorf("git: %w: %w", ctxErr, err)
+		command := "unknown"
+
+		if len(args) > 0 {
+			command = args[0]
 		}
 
-		var exitError *exec.ExitError
-
-		if errors.As(err, &exitError) {
-			message := strings.TrimSpace(string(exitError.Stderr))
-
-			if message != "" {
-				return "", fmt.Errorf("git: %s: %w", message, err)
-			}
+		return "", &CommandError{
+			Command: command,
+			Err:     wrapCommandError(ctx, err),
 		}
-
-		return "", fmt.Errorf("git: %w", err)
 	}
 
 	return strings.TrimSpace(string(output)), nil
+}
+
+// wrapCommandError preserves Git diagnostics and context errors.
+func wrapCommandError(ctx context.Context, err error) error {
+	var exitError *exec.ExitError
+
+	if errors.As(err, &exitError) {
+		message := strings.TrimSpace(string(exitError.Stderr))
+
+		if message != "" {
+			err = fmt.Errorf("%s: %w", message, err)
+		}
+	}
+
+	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+		return fmt.Errorf("%w: %w", ctxErr, err)
+	}
+
+	return err
 }
