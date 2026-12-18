@@ -23,6 +23,11 @@ func NewRepository(directory string) *Repository {
 	}
 }
 
+// Head returns the commit identifier currently referenced by HEAD.
+func (r *Repository) Head(ctx context.Context) (string, error) {
+	return r.Run(ctx, "rev-parse", "--verify", "HEAD^{commit}")
+}
+
 // Run executes a Git command and returns its standard output.
 func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
