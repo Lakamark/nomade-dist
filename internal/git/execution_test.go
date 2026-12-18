@@ -1,0 +1,231 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRepositoryRunsGitCommand(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	repository := NewRepository(directory)
+
+	output, err := repository.Run(context.Background(), "--version")
+
+	if err != nil {
+		t.Fatalf("unexpected Git error: %v", err)
+	}
+
+	if !strings.HasPrefix(output, "git version ") {
+		t.Errorf("unexpected Git version output: %q", output)
+	}
+}
+
+func TestRepositoryRunsGitInConfiguredDirectory(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	repository := NewRepository(directory)
+
+	_, err := repository.Run(
+		context.Background(),
+		"init",
+		"--initial-branch=main",
+	)
+
+	if err != nil {
+		t.Fatalf("unable to initialize repository: %v", err)
+	}
+
+	output, err := repository.Run(
+		context.Background(),
+		"rev-parse",
+		"--show-toplevel",
+	)
+
+	if err != nil {
+		t.Fatalf("unable to inspect repository: %v", err)
+	}
+
+	expected, err := os.Stat(directory)
+	if err != nil {
+		t.Fatalf("unable to inspect temporary directory: %v", err)
+	}
+
+	actual, err := os.Stat(output)
+	if err != nil {
+		t.Fatalf("unable to inspect Git working directory: %v", err)
+	}
+
+	if !os.SameFile(expected, actual) {
+		t.Errorf("expected directory %q, got %q", directory, output)
+	}
+}
+
+func TestRepositoryPreservesGitErrorOutput(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+
+	repository := NewRepository(directory)
+
+	output, err := repository.Run(
+		context.Background(),
+		"nomadrelay-invalid-command",
+	)
+
+	if err == nil {
+		t.Fatal("expected Git command to fail")
+	}
+
+	if output != "" {
+		t.Errorf("expected empty stdout, got %q", output)
+	}
+
+	if !strings.Contains(err.Error(), "nomadrelay-invalid-command") {
+		t.Errorf("expected Git error output, got %q", err.Error())
+	}
+}
+
+func TestRepositoryPreservesGitExitCode(t *testing.T) {
+	t.Parallel()
+
+	repository := NewRepository(t.TempDir())
+
+	_, err := repository.Run(
+		context.Background(),
+		"nomadrelay-invalid-command",
+	)
+
+	if err == nil {
+		t.Fatal("expected Git command to fail")
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected an exec.ExitError, got %T", err)
+	}
+
+	if exitError.ExitCode() == 0 {
+		t.Error("expected a non-zero Git exit code")
+	}
+}
+
+func TestRepositoryRejectsCancelledContext(t *testing.T) {
+	t.Parallel()
+
+	repository := NewRepository(t.TempDir())
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	output, err := repository.Run(ctx, "--version")
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context cancellation, got %v", err)
+	}
+
+	if output != "" {
+		t.Errorf("expected empty output, got %q", output)
+	}
+}
+
+func TestRepositoryPreservesDeadlineExceeded(t *testing.T) {
+	t.Parallel()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("unable to create listener: %v", err)
+	}
+
+	defer listener.Close()
+
+	connected := make(chan struct{})
+	done := make(chan struct{})
+
+	defer close(done)
+
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+
+		defer conn.Close()
+
+		close(connected)
+
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+	}()
+
+	repository := NewRepository(t.TempDir())
+
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		time.Second,
+	)
+
+	defer cancel()
+
+	remote := "git://" + listener.Addr().String() + "/repository"
+
+	_, err = repository.Run(ctx, "ls-remote", remote)
+
+	select {
+	case <-connected:
+	default:
+		t.Fatal("Git did not connect to the test server")
+	}
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline exceeded, got %v", err)
+	}
+}
+
+func TestRepositoryWrapsGitFailureInCommandError(t *testing.T) {
+	t.Parallel()
+
+	repository := NewRepository(t.TempDir())
+
+	_, err := repository.Run(
+		context.Background(),
+		"nomadrelay-invalid-command",
+	)
+
+	if err == nil {
+		t.Fatal("expected Git command to fail")
+	}
+
+	var commandError *CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected a CommandError, got %T", err)
+	}
+
+	if commandError.Command != "nomadrelay-invalid-command" {
+		t.Errorf("unexpected command %q", commandError.Command)
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected an exec.ExitError, got %T", err)
+	}
+
+	if exitError.ExitCode() == 0 {
+		t.Error("expected a non-zero Git exit code")
+	}
+}

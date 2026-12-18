@@ -1,0 +1,54 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const processWaitDelay = 500 * time.Millisecond
+
+// Run executes a Git command and preserves its underlying errors.
+func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = r.directory
+	cmd.WaitDelay = processWaitDelay
+
+	output, err := cmd.Output()
+	if err != nil {
+		command := "unknown"
+
+		if len(args) > 0 {
+			command = args[0]
+		}
+
+		return "", &CommandError{
+			Command: command,
+			Err:     wrapCommandError(ctx, err),
+		}
+	}
+
+	return strings.TrimSpace(string(output)), nil
+}
+
+// wrapCommandError preserves Git diagnostics and context errors.
+func wrapCommandError(ctx context.Context, err error) error {
+	var exitError *exec.ExitError
+
+	if errors.As(err, &exitError) {
+		message := strings.TrimSpace(string(exitError.Stderr))
+
+		if message != "" {
+			err = fmt.Errorf("%s: %w", message, err)
+		}
+	}
+
+	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+		return fmt.Errorf("%w: %w", ctxErr, err)
+	}
+
+	return err
+}
