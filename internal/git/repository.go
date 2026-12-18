@@ -11,6 +11,14 @@ import (
 
 const processWaitDelay = 500 * time.Millisecond
 
+var (
+	// ErrEmptyRevision indicates that a Git revision was not provided.
+	ErrEmptyRevision = errors.New("git revision must not be empty")
+
+	// ErrEmptyPrefix indicates that a subtree prefix was not provided.
+	ErrEmptyPrefix = errors.New("subtree prefix must not be empty")
+)
+
 // Repository executes Git commands in a working directory.
 type Repository struct {
 	directory string
@@ -57,6 +65,35 @@ func (r *Repository) ResolveTree(
 		"--end-of-options",
 		revision+"^{tree}",
 	)
+}
+
+// ResolveSubtree returns the tree identifier of a directory
+// within the specified Git revision.
+func (r *Repository) ResolveSubtree(
+	ctx context.Context,
+	revision string,
+	prefix string,
+) (string, error) {
+	if strings.TrimSpace(revision) == "" {
+		return "", ErrEmptyRevision
+	}
+
+	if strings.TrimSpace(prefix) == "" {
+		return "", ErrEmptyPrefix
+	}
+
+	object, err := r.Run(
+		ctx,
+		"rev-parse",
+		"--verify",
+		"--end-of-options",
+		revision+":"+prefix,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	return r.ResolveTree(ctx, object)
 }
 
 // Run executes a Git command and returns its standard output.
