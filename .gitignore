@@ -1,0 +1,16 @@
+# IDE
+.idea/
+.vscode/
+
+# Build artifacts
+/bin/
+*.exe
+*.test
+
+# Coverage
+coverage.out
+coverage.html
+
+# Operating system
+.DS_Store
+Thumbs.db
