@@ -45,6 +45,20 @@ func (r *Repository) IsShallow(ctx context.Context) (bool, error) {
 	}
 }
 
+// ResolveTree returns the tree identifier associated with a Git revision.
+func (r *Repository) ResolveTree(
+	ctx context.Context,
+	revision string,
+) (string, error) {
+	return r.Run(
+		ctx,
+		"rev-parse",
+		"--verify",
+		"--end-of-options",
+		revision+"^{tree}",
+	)
+}
+
 // Run executes a Git command and returns its standard output.
 func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)

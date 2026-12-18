@@ -314,3 +314,62 @@ func TestRepositoryIsShallowRejectsNonGitDirectory(t *testing.T) {
 		t.Fatalf("expected an exec.ExitError, got %T", err)
 	}
 }
+
+func TestRepositoryResolveTreeReturnsCommitTree(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	commit, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve HEAD: %v", err)
+	}
+
+	expected, err := repository.Run(ctx, "log", "-1", "--format=%T")
+	if err != nil {
+		t.Fatalf("unable to resolve expected tree: %v", err)
+	}
+
+	actual, err := repository.ResolveTree(ctx, commit)
+	if err != nil {
+		t.Fatalf("unable to resolve commit tree: %v", err)
+	}
+
+	if actual != expected {
+		t.Errorf("expected tree %q, got %q", expected, actual)
+	}
+
+	if actual == commit {
+		t.Error("expected tree and commit identifiers to differ")
+	}
+}
+
+func TestRepositoryResolveTreeRejectsUnknownRevision(t *testing.T) {
+	t.Parallel()
+
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	tree, err := repository.ResolveTree(
+		context.Background(),
+		"missing-revision",
+	)
+
+	if err == nil {
+		t.Fatal("expected unknown revision to fail")
+	}
+
+	if tree != "" {
+		t.Errorf("expected empty tree, got %q", tree)
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected an exec.ExitError, got %T", err)
+	}
+}
