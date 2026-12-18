@@ -1,0 +1,57 @@
+name: Go CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Go checks on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Show tool versions
+        shell: bash
+        run: |
+          go version
+          git --version
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          files=$(gofmt -l cmd internal)
+          if [[ -n "$files" ]]; then
+            printf 'Run go fmt ./... to format these files\n%s\n' "$files"
+            exit 1
+          fi
+
+      - name: Build
+        run: go build ./...
+
+      - name: Run tests
+        run: go test -count=1 -timeout 60s -v ./...
+
+      - name: Run static analysis
+        run: go vet ./...
