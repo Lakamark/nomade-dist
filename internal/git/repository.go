@@ -1,0 +1,52 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const processWaitDelay = 500 * time.Millisecond
+
+// Repository executes Git commands in a working directory.
+type Repository struct {
+	directory string
+}
+
+// NewRepository creates a Git repository command runner.
+func NewRepository(directory string) *Repository {
+	return &Repository{
+		directory: directory,
+	}
+}
+
+// Run executes a Git command and returns its standard output.
+func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = r.directory
+	cmd.WaitDelay = processWaitDelay
+
+	output, err := cmd.Output()
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", fmt.Errorf("git: %w: %w", ctxErr, err)
+		}
+
+		var exitError *exec.ExitError
+
+		if errors.As(err, &exitError) {
+			message := strings.TrimSpace(string(exitError.Stderr))
+
+			if message != "" {
+				return "", fmt.Errorf("git: %s: %w", message, err)
+			}
+		}
+
+		return "", fmt.Errorf("git: %w", err)
+	}
+
+	return strings.TrimSpace(string(output)), nil
+}

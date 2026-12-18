@@ -1,0 +1,18 @@
+# Normalize text files
+* text=auto
+
+# Go source files
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+
+# Documentation
+*.md text eol=lf
+
+# Configuration
+*.yaml text eol=lf
+*.yml text eol=lf
+
+# Git configuration
+.gitattributes text eol=lf
+.gitignore text eol=lf
