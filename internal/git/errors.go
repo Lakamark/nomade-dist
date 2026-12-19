@@ -11,4 +11,8 @@ var (
 
 	// ErrShallowRepository indicates that the repository history is incomplete.
 	ErrShallowRepository = errors.New("cannot extract a subtree from a shallow repository")
+
+	// ErrSubtreeCacheMismatch indicates that the cached commit tree
+	// does not match the requested source subtree.
+	ErrSubtreeCacheMismatch = errors.New("cached commit tree does not match source subtree")
 )
