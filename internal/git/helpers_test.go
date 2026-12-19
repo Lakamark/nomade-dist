@@ -2,6 +2,7 @@ package git
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
@@ -57,4 +58,21 @@ func isolateGitConfig(t testing.TB) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_COUNT", "0")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+}
+
+// corruptGitConfig replaces the test repository configuration
+// with invalid Git configuration syntax.
+func corruptGitConfig(t testing.TB, repository *Repository) {
+	t.Helper()
+
+	path := filepath.Join(repository.directory, ".git", "config")
+
+	err := os.WriteFile(
+		path,
+		[]byte("[invalid configuration\n"),
+		0644,
+	)
+	if err != nil {
+		t.Fatalf("unable to write invalid Git configuration: %v", err)
+	}
 }

@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -12,6 +13,7 @@ import (
 const (
 	gitAllowProtocolEnv    = "GIT_ALLOW_PROTOCOL"
 	gitProtocolFromUserEnv = "GIT_PROTOCOL_FROM_USER"
+	lcAllEnv               = "LC_ALL"
 )
 
 // remoteSchemePattern matches explicit URL schemes.
@@ -136,4 +138,32 @@ func (r *Repository) readTransportConfig(
 	}
 
 	return config, nil
+}
+
+// buildFetchEnvironment builds isolated environment overrides
+// for Git fetch operations.
+func (r *Repository) buildFetchEnvironment(
+	ctx context.Context,
+) ([]string, error) {
+	config, err := r.readTransportConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	environment := make(map[string]string, 2)
+
+	if value, exists := os.LookupEnv(gitAllowProtocolEnv); exists {
+		environment[gitAllowProtocolEnv] = value
+	}
+
+	if value, exists := os.LookupEnv(gitProtocolFromUserEnv); exists {
+		environment[gitProtocolFromUserEnv] = value
+	}
+
+	protocols := allowedProtocols(config, environment)
+
+	return []string{
+		gitAllowProtocolEnv + "=" + protocols,
+		lcAllEnv + "=C",
+	}, nil
 }

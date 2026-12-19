@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 )
 
@@ -528,16 +527,7 @@ func TestRepositoryReadTransportConfigPreservesGitErrors(t *testing.T) {
 	ctx := context.Background()
 	repository := newTestRepository(t)
 
-	path := filepath.Join(repository.directory, ".git", "config")
-
-	err := os.WriteFile(
-		path,
-		[]byte("[invalid configuration\n"),
-		0644,
-	)
-	if err != nil {
-		t.Fatalf("unable to write invalid Git configuration: %v", err)
-	}
+	corruptGitConfig(t, repository)
 
 	config, err := repository.readTransportConfig(ctx)
 
