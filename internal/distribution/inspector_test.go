@@ -10,6 +10,7 @@ type stubRepository struct {
 	shallow       bool
 	shallowErr    error
 	resolveCommit func(context.Context, string) (string, error)
+	fetchBranch   func(context.Context, string, string) (string, error)
 	mergeBase     func(context.Context, string, string) (string, bool, error)
 	resolveTree   func(context.Context, string) (string, error)
 }
@@ -25,6 +26,14 @@ func (r *stubRepository) ResolveCommit(
 	revision string,
 ) (string, error) {
 	return r.resolveCommit(ctx, revision)
+}
+
+func (r *stubRepository) FetchBranch(
+	ctx context.Context,
+	remote string,
+	branch string,
+) (string, error) {
+	return r.fetchBranch(ctx, remote, branch)
 }
 
 func (r *stubRepository) MergeBase(

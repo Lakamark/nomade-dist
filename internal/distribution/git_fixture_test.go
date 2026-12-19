@@ -109,22 +109,33 @@ func (f *gitFixture) CreateOrphanBranch(name string) {
 	}
 }
 
+// Clone creates an isolated clone with the complete repository history.
+func (f *gitFixture) Clone() *gitFixture {
+	f.t.Helper()
+
+	return f.cloneRepository()
+}
+
 // ShallowClone creates an isolated clone with a single commit of history.
 func (f *gitFixture) ShallowClone() *gitFixture {
 	f.t.Helper()
 
+	return f.cloneRepository("--depth=1")
+}
+
+// cloneRepository creates an isolated clone with additional Git options.
+func (f *gitFixture) cloneRepository(options ...string) *gitFixture {
+	f.t.Helper()
+
 	directory := f.t.TempDir()
 
-	_, err := f.Repository.Run(
-		context.Background(),
-		"clone",
-		"--no-local",
-		"--depth=1",
-		".",
-		directory,
-	)
+	args := []string{"clone", "--no-local"}
+	args = append(args, options...)
+	args = append(args, ".", directory)
+
+	_, err := f.Repository.Run(context.Background(), args...)
 	if err != nil {
-		f.t.Fatalf("unable to clone shallow repository: %v", err)
+		f.t.Fatalf("unable to clone repository: %v", err)
 	}
 
 	return &gitFixture{

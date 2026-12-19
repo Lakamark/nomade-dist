@@ -12,6 +12,12 @@ type Repository interface {
 		revision string,
 	) (string, error)
 
+	FetchBranch(
+		ctx context.Context,
+		remote string,
+		branch string,
+	) (string, error)
+
 	MergeBase(
 		ctx context.Context,
 		left string,
