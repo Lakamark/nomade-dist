@@ -1,8 +1,10 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
@@ -74,5 +76,40 @@ func corruptGitConfig(t testing.TB, repository *Repository) {
 	)
 	if err != nil {
 		t.Fatalf("unable to write invalid Git configuration: %v", err)
+	}
+}
+
+// assertTransportDenied verifies that Git rejected the requested
+// transport without returning a commit identifier.
+func assertTransportDenied(
+	t testing.TB,
+	commit string,
+	err error,
+	protocol string,
+) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatalf("expected %q transport to be denied", protocol)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected an empty commit, got %q", commit)
+	}
+
+	var commandError *CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected *CommandError, got %T: %v", err, err)
+	}
+
+	if commandError.Command != "fetch" {
+		t.Fatalf("expected fetch command, got %q", commandError.Command)
+	}
+
+	expected := "transport '" + protocol + "' not allowed"
+
+	if !strings.Contains(commandError.Error(), expected) {
+		t.Fatalf("expected %q, got %v", expected, err)
 	}
 }

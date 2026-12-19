@@ -16,8 +16,6 @@ func (r *Repository) FetchBranch(
 	remote string,
 	branch string,
 ) (commit string, err error) {
-	var identifier [16]byte
-
 	if err := validateRemote(remote); err != nil {
 		return "", err
 	}
@@ -25,6 +23,13 @@ func (r *Repository) FetchBranch(
 	if err := r.validateBranchName(ctx, branch); err != nil {
 		return "", err
 	}
+
+	environment, err := r.buildFetchEnvironment(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	var identifier [16]byte
 
 	if _, err := rand.Read(identifier[:]); err != nil {
 		return "", fmt.Errorf("generate temporary reference: %w", err)
@@ -54,8 +59,9 @@ func (r *Repository) FetchBranch(
 		}
 	}()
 
-	_, err = r.Run(
+	_, err = r.runWithEnvironment(
 		ctx,
+		environment,
 		"fetch",
 		"--no-tags",
 		"--no-recurse-submodules",
