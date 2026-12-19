@@ -37,3 +37,9 @@ var ErrDuplicateJSONKey = errors.New("duplicate JSON key")
 // ErrInvalidPropertyCase indicates that a JSON property
 // does not match its required casing.
 var ErrInvalidPropertyCase = errors.New("invalid JSON property casing")
+
+// ErrConfigurationTooLarge indicates that the configuration
+// exceeds the supported document size.
+var ErrConfigurationTooLarge = errors.New(
+	"configuration exceeds the maximum allowed size",
+)

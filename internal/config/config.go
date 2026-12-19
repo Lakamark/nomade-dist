@@ -15,6 +15,9 @@ import (
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
 )
 
+// maxConfigurationSize limits configuration documents to 1 MiB.
+const maxConfigurationSize = 1 << 20
+
 // Config represents a package distribution configuration.
 type Config struct {
 	packages map[string]distribution.Package
@@ -40,10 +43,20 @@ type rawPackage struct {
 
 // Decode reads a package distribution configuration from a reader.
 func Decode(reader io.Reader) (*Config, error) {
-	var raw *rawConfig
-	var document bytes.Buffer
+	document, err := io.ReadAll(
+		io.LimitReader(reader, maxConfigurationSize+1),
+	)
+	if err != nil {
+		return nil, err
+	}
 
-	decoder := json.NewDecoder(io.TeeReader(reader, &document))
+	if len(document) > maxConfigurationSize {
+		return nil, ErrConfigurationTooLarge
+	}
+
+	var raw *rawConfig
+
+	decoder := json.NewDecoder(bytes.NewReader(document))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&raw); err != nil {
@@ -68,7 +81,7 @@ func Decode(reader io.Reader) (*Config, error) {
 		return nil, ErrNullConfiguration
 	}
 
-	if err := validateJSONKeys(&document); err != nil {
+	if err := validateJSONKeys(bytes.NewReader(document)); err != nil {
 		return nil, err
 	}
 

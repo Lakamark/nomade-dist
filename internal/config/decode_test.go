@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/config"
 )
@@ -384,5 +385,118 @@ func TestDecodePreservesJSONTypeErrors(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestDecodeRejectsOversizedConfiguration(t *testing.T) {
+	t.Parallel()
+
+	const maxSize = 1 << 20
+
+	input := validConfigurationJSON + strings.Repeat(" ", maxSize)
+
+	configuration, err := config.Decode(strings.NewReader(input))
+
+	if !errors.Is(err, config.ErrConfigurationTooLarge) {
+		t.Fatalf(
+			"expected ErrConfigurationTooLarge, got %v",
+			err,
+		)
+	}
+
+	if configuration != nil {
+		t.Fatal("expected a nil configuration")
+	}
+}
+
+func TestDecodeAcceptsConfigurationAtSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	const maxSize = 1 << 20
+
+	padding := maxSize - len(validConfigurationJSON)
+	input := validConfigurationJSON + strings.Repeat(" ", padding)
+
+	if len(input) != maxSize {
+		t.Fatalf("expected %d bytes, got %d", maxSize, len(input))
+	}
+
+	configuration, err := config.Decode(strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("unexpected configuration error: %v", err)
+	}
+
+	if configuration == nil {
+		t.Fatal("expected a configuration")
+	}
+}
+
+func TestDecodeRejectsConfigurationOneByteOverLimit(t *testing.T) {
+	t.Parallel()
+
+	const maxSize = 1 << 20
+
+	padding := maxSize + 1 - len(validConfigurationJSON)
+	input := validConfigurationJSON + strings.Repeat(" ", padding)
+
+	if len(input) != maxSize+1 {
+		t.Fatalf("expected %d bytes, got %d", maxSize+1, len(input))
+	}
+
+	configuration, err := config.Decode(strings.NewReader(input))
+
+	if !errors.Is(err, config.ErrConfigurationTooLarge) {
+		t.Fatalf("expected ErrConfigurationTooLarge, got %v", err)
+	}
+
+	if configuration != nil {
+		t.Fatal("expected a nil configuration")
+	}
+}
+
+func TestDecodePreservesReaderError(t *testing.T) {
+	t.Parallel()
+
+	expected := errors.New("configuration read failure")
+
+	reader := iotest.ErrReader(expected)
+
+	configuration, err := config.Decode(reader)
+
+	if !errors.Is(err, expected) {
+		t.Fatalf("expected original reader error, got %v", err)
+	}
+
+	if configuration != nil {
+		t.Fatal("expected a nil configuration")
+	}
+}
+
+func TestDecodeLimitsReaderConsumption(t *testing.T) {
+	t.Parallel()
+
+	const maxSize = 1 << 20
+	const inputSize = 2 * maxSize
+
+	reader := strings.NewReader(strings.Repeat(" ", inputSize))
+
+	configuration, err := config.Decode(reader)
+
+	if !errors.Is(err, config.ErrConfigurationTooLarge) {
+		t.Fatalf("expected ErrConfigurationTooLarge, got %v", err)
+	}
+
+	if configuration != nil {
+		t.Fatal("expected a nil configuration")
+	}
+
+	consumed := inputSize - reader.Len()
+
+	if consumed != maxSize+1 {
+		t.Fatalf(
+			"expected %d bytes consumed, got %d",
+			maxSize+1,
+			consumed,
+		)
 	}
 }
