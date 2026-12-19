@@ -1,0 +1,442 @@
+package git
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestRepositoryFetchBranchRemovesTemporaryReferenceAfterSuccess(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Initial commit")
+
+	local := newTestRepository(t)
+
+	_, err := local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	references, err := local.Run(
+		ctx,
+		"for-each-ref",
+		"--format=%(refname)",
+		"refs/nomadrelay/fetch/",
+	)
+	if err != nil {
+		t.Fatalf("unable to list temporary references: %v", err)
+	}
+
+	if references != "" {
+		t.Fatalf("expected no temporary references, got %q", references)
+	}
+}
+
+func TestRepositoryFetchBranchLeavesNoTemporaryReferencesAfterFailure(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Initial commit")
+
+	local := newTestRepository(t)
+
+	commit, err := local.FetchBranch(
+		ctx,
+		remote.directory,
+		"missing-branch",
+	)
+
+	if err == nil {
+		t.Fatal("expected fetch to fail for a missing branch")
+	}
+
+	if commit != "" {
+		t.Fatalf("expected an empty commit, got %q", commit)
+	}
+
+	references, err := local.Run(
+		ctx,
+		"for-each-ref",
+		"--format=%(refname)",
+		"refs/nomadrelay/fetch/",
+	)
+	if err != nil {
+		t.Fatalf("unable to list temporary references: %v", err)
+	}
+
+	if references != "" {
+		t.Fatalf("expected no temporary references, got %q", references)
+	}
+}
+
+func TestRepositoryFetchBranchPreservesUnrelatedTemporaryReferences(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Remote commit")
+
+	local := newTestRepository(t)
+	createTestCommit(t, local, "Local commit")
+
+	expected, err := local.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve local commit: %v", err)
+	}
+
+	reference := "refs/nomadrelay/fetch/existing-operation"
+
+	_, err = local.Run(
+		ctx,
+		"update-ref",
+		reference,
+		expected,
+	)
+	if err != nil {
+		t.Fatalf("unable to create existing reference: %v", err)
+	}
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	actual, err := local.ResolveCommit(ctx, reference)
+	if err != nil {
+		t.Fatalf("unable to resolve existing reference: %v", err)
+	}
+
+	if actual != expected {
+		t.Fatalf("expected commit %q, got %q", expected, actual)
+	}
+}
+
+func TestRepositoryFetchBranchPreservesExistingFetchHead(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Initial remote commit")
+
+	local := newTestRepository(t)
+
+	_, err := local.Run(
+		ctx,
+		"fetch",
+		"--no-tags",
+		"--",
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to initialize FETCH_HEAD: %v", err)
+	}
+
+	path := filepath.Join(local.directory, ".git", "FETCH_HEAD")
+
+	expected, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unable to read initial FETCH_HEAD: %v", err)
+	}
+
+	if len(expected) == 0 {
+		t.Fatal("expected a non-empty FETCH_HEAD")
+	}
+
+	createTestCommit(t, remote, "Second remote commit")
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	actual, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("unable to read FETCH_HEAD after fetch: %v", err)
+	}
+
+	if !bytes.Equal(expected, actual) {
+		t.Fatalf(
+			"expected FETCH_HEAD to remain unchanged, got %q instead of %q",
+			actual,
+			expected,
+		)
+	}
+}
+
+func TestRepositoryFetchBranchPreservesCurrentBranch(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Remote commit")
+
+	local := newTestRepository(t)
+	createTestCommit(t, local, "Initial local commit")
+
+	_, err := local.Run(ctx, "switch", "-c", "feature/local-work")
+	if err != nil {
+		t.Fatalf("unable to create local branch: %v", err)
+	}
+
+	createTestCommit(t, local, "Local work")
+
+	expected, err := local.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve local HEAD: %v", err)
+	}
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	branch, err := local.Run(ctx, "symbolic-ref", "HEAD")
+	if err != nil {
+		t.Fatalf("unable to resolve current branch: %v", err)
+	}
+
+	if branch != "refs/heads/feature/local-work" {
+		t.Fatalf("unexpected current branch: %q", branch)
+	}
+
+	actual, err := local.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve HEAD after fetch: %v", err)
+	}
+
+	if actual != expected {
+		t.Fatalf("expected HEAD %q, got %q", expected, actual)
+	}
+}
+
+func TestRepositoryFetchBranchPreservesLocalChanges(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	stageTestFile(t, remote, "README.md", "Remote content\n")
+	createTestCommit(t, remote, "Remote commit")
+
+	local := newTestRepository(t)
+	stageTestFile(t, local, "README.md", "Original content\n")
+	createTestCommit(t, local, "Initial local commit")
+
+	stageTestFile(t, local, "README.md", "Staged content\n")
+
+	trackedPath := filepath.Join(local.directory, "README.md")
+	untrackedPath := filepath.Join(local.directory, "untracked.txt")
+
+	err := os.WriteFile(
+		trackedPath,
+		[]byte("Unstaged content\n"),
+		0644,
+	)
+	if err != nil {
+		t.Fatalf("unable to modify tracked file: %v", err)
+	}
+
+	err = os.WriteFile(
+		untrackedPath,
+		[]byte("Untracked content\n"),
+		0644,
+	)
+	if err != nil {
+		t.Fatalf("unable to create untracked file: %v", err)
+	}
+
+	expectedStatus, err := local.Run(ctx, "status", "--porcelain")
+	if err != nil {
+		t.Fatalf("unable to read initial status: %v", err)
+	}
+
+	expectedIndex, err := local.Run(ctx, "write-tree")
+	if err != nil {
+		t.Fatalf("unable to resolve initial index tree: %v", err)
+	}
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	actualStatus, err := local.Run(ctx, "status", "--porcelain")
+	if err != nil {
+		t.Fatalf("unable to read status after fetch: %v", err)
+	}
+
+	if actualStatus != expectedStatus {
+		t.Errorf(
+			"expected status %q, got %q",
+			expectedStatus,
+			actualStatus,
+		)
+	}
+
+	actualIndex, err := local.Run(ctx, "write-tree")
+	if err != nil {
+		t.Fatalf("unable to resolve index tree after fetch: %v", err)
+	}
+
+	if actualIndex != expectedIndex {
+		t.Errorf("expected index tree %q, got %q", expectedIndex, actualIndex)
+	}
+
+	tracked, err := os.ReadFile(trackedPath)
+	if err != nil {
+		t.Fatalf("unable to read tracked file: %v", err)
+	}
+
+	if string(tracked) != "Unstaged content\n" {
+		t.Errorf("unexpected tracked file contents: %q", tracked)
+	}
+
+	untracked, err := os.ReadFile(untrackedPath)
+	if err != nil {
+		t.Fatalf("unable to read untracked file: %v", err)
+	}
+
+	if string(untracked) != "Untracked content\n" {
+		t.Errorf("unexpected untracked file contents: %q", untracked)
+	}
+}
+
+func TestRepositoryFetchBranchDoesNotImportRemoteTags(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Remote commit")
+
+	_, err := remote.Run(ctx, "tag", "v1.0.0")
+	if err != nil {
+		t.Fatalf("unable to create remote tag: %v", err)
+	}
+
+	local := newTestRepository(t)
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	tags, err := local.Run(ctx, "tag", "--list")
+	if err != nil {
+		t.Fatalf("unable to list local tags: %v", err)
+	}
+
+	if tags != "" {
+		t.Fatalf("expected no local tags, got %q", tags)
+	}
+}
+
+func TestRepositoryFetchBranchPreservesExistingLocalTags(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Remote commit")
+
+	_, err := remote.Run(ctx, "tag", "v1.0.0")
+	if err != nil {
+		t.Fatalf("unable to create remote tag: %v", err)
+	}
+
+	local := newTestRepository(t)
+	createTestCommit(t, local, "Local commit")
+
+	_, err = local.Run(ctx, "tag", "v1.0.0")
+	if err != nil {
+		t.Fatalf("unable to create local tag: %v", err)
+	}
+
+	expected, err := local.ResolveCommit(ctx, "refs/tags/v1.0.0")
+	if err != nil {
+		t.Fatalf("unable to resolve local tag: %v", err)
+	}
+
+	_, err = local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	actual, err := local.ResolveCommit(ctx, "refs/tags/v1.0.0")
+	if err != nil {
+		t.Fatalf("unable to resolve local tag after fetch: %v", err)
+	}
+
+	if actual != expected {
+		t.Fatalf("expected local tag to point to %q, got %q", expected, actual)
+	}
+}
+
+func TestRepositoryFetchBranchDoesNotConfigurePermanentRemote(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Remote commit")
+
+	local := newTestRepository(t)
+
+	_, err := local.FetchBranch(
+		ctx,
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch remote branch: %v", err)
+	}
+
+	remotes, err := local.Run(ctx, "remote")
+	if err != nil {
+		t.Fatalf("unable to list configured remotes: %v", err)
+	}
+
+	if remotes != "" {
+		t.Fatalf("expected no configured remotes, got %q", remotes)
+	}
+}
