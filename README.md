@@ -70,3 +70,7 @@ listener to simulate an unresponsive Git server without contacting GitHub.
 3. Benchmark the Go and PHP tools against the same revision on the same machine.
 4. Measure cold and cached runs separately, keeping network time separate
    from local extraction time.
+
+## Documentation
+
+- [Subtree extraction cache](docs/subtree-cache.md)
