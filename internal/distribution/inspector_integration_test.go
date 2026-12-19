@@ -8,26 +8,22 @@ import (
 
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
 	"github.com/Lakamark/nomad-relay-dist/internal/git"
-	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
 )
 
 func TestInspectorReturnsUpToDateForIdenticalGitCommits(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	repository := git.NewRepository(t.TempDir())
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
+	fixture.CreateBranch("distribution")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	inspector := distribution.NewInspector(fixture.Repository)
 
-	_, err := repository.Run(ctx, "branch", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create distribution branch: %v", err)
-	}
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
+	)
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -40,22 +36,18 @@ func TestInspectorReturnsUpToDateForIdenticalGitCommits(t *testing.T) {
 func TestInspectorReturnsUpToDateForIdenticalGitTrees(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	repository := git.NewRepository(t.TempDir())
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
+	fixture.CreateBranch("distribution")
+	fixture.CreateCommit("Empty commit")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	inspector := distribution.NewInspector(fixture.Repository)
 
-	_, err := repository.Run(ctx, "branch", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create distribution branch: %v", err)
-	}
-
-	testutil.CreateCommit(t, repository, "Empty commit")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
+	)
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -68,31 +60,19 @@ func TestInspectorReturnsUpToDateForIdenticalGitTrees(t *testing.T) {
 func TestInspectorReturnsUpdateAvailableForNewerExtractedCommit(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	directory := t.TempDir()
-	repository := git.NewRepository(directory)
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
+	fixture.CreateBranch("distribution")
+	fixture.StageFile("README.md", "NomadRelay Core\n")
+	fixture.CreateCommit("Add README")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	inspector := distribution.NewInspector(fixture.Repository)
 
-	_, err := repository.Run(ctx, "branch", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create distribution branch: %v", err)
-	}
-
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"NomadRelay Core\n",
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
 	)
-
-	testutil.CreateCommit(t, repository, "Add README")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -105,31 +85,19 @@ func TestInspectorReturnsUpdateAvailableForNewerExtractedCommit(t *testing.T) {
 func TestInspectorReturnsDistributionAheadForNewerDistributionCommit(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	directory := t.TempDir()
-	repository := git.NewRepository(directory)
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
+	fixture.CreateAndSwitchBranch("distribution")
+	fixture.StageFile("README.md", "NomadRelay Core\n")
+	fixture.CreateCommit("Add README")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	inspector := distribution.NewInspector(fixture.Repository)
 
-	_, err := repository.Run(ctx, "switch", "-c", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create distribution branch: %v", err)
-	}
-
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"NomadRelay Core\n",
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
 	)
-
-	testutil.CreateCommit(t, repository, "Add README")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -142,46 +110,24 @@ func TestInspectorReturnsDistributionAheadForNewerDistributionCommit(t *testing.
 func TestInspectorReturnsDivergedForDivergentGitHistories(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	directory := t.TempDir()
-	repository := git.NewRepository(directory)
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	fixture.CreateAndSwitchBranch("distribution")
+	fixture.StageFile("README.md", "Distribution changes\n")
+	fixture.CreateCommit("Update distribution")
 
-	_, err := repository.Run(ctx, "switch", "-c", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create distribution branch: %v", err)
-	}
+	fixture.SwitchBranch("main")
+	fixture.StageFile("README.md", "Extracted changes\n")
+	fixture.CreateCommit("Update extracted package")
 
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"Distribution changes\n",
+	inspector := distribution.NewInspector(fixture.Repository)
+
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
 	)
-
-	testutil.CreateCommit(t, repository, "Update distribution")
-
-	_, err = repository.Run(ctx, "switch", "main")
-	if err != nil {
-		t.Fatalf("unable to switch to main branch: %v", err)
-	}
-
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"Extracted changes\n",
-	)
-
-	testutil.CreateCommit(t, repository, "Update extracted package")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -194,40 +140,22 @@ func TestInspectorReturnsDivergedForDivergentGitHistories(t *testing.T) {
 func TestInspectorReturnsUnrelatedForIndependentGitHistories(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	directory := t.TempDir()
-	repository := git.NewRepository(directory)
+	fixture := newGitFixture(t)
 
-	testutil.InitRepository(t, repository)
+	fixture.StageFile("README.md", "Extracted package\n")
+	fixture.CreateCommit("Initial extracted package")
 
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"Extracted package\n",
+	fixture.CreateOrphanBranch("distribution")
+	fixture.StageFile("README.md", "Independent distribution\n")
+	fixture.CreateCommit("Initial distribution")
+
+	inspector := distribution.NewInspector(fixture.Repository)
+
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
 	)
-
-	testutil.CreateCommit(t, repository, "Initial extracted package")
-
-	_, err := repository.Run(ctx, "switch", "--orphan", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create orphan branch: %v", err)
-	}
-
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"Independent distribution\n",
-	)
-
-	testutil.CreateCommit(t, repository, "Initial distribution")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -240,40 +168,22 @@ func TestInspectorReturnsUnrelatedForIndependentGitHistories(t *testing.T) {
 func TestInspectorReturnsUnrelatedForIndependentGitHistoriesWithIdenticalTrees(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	directory := t.TempDir()
-	repository := git.NewRepository(directory)
+	fixture := newGitFixture(t)
 
-	testutil.InitRepository(t, repository)
+	fixture.StageFile("README.md", "NomadRelay Core\n")
+	fixture.CreateCommit("Initial extracted package")
 
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"NomadRelay Core\n",
+	fixture.CreateOrphanBranch("distribution")
+	fixture.StageFile("README.md", "NomadRelay Core\n")
+	fixture.CreateCommit("Initial distribution")
+
+	inspector := distribution.NewInspector(fixture.Repository)
+
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"distribution",
 	)
-
-	testutil.CreateCommit(t, repository, "Initial extracted package")
-
-	_, err := repository.Run(ctx, "switch", "--orphan", "distribution")
-	if err != nil {
-		t.Fatalf("unable to create orphan branch: %v", err)
-	}
-
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"README.md",
-		"NomadRelay Core\n",
-	)
-
-	testutil.CreateCommit(t, repository, "Initial distribution")
-
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "distribution")
 	if err != nil {
 		t.Fatalf("unexpected inspection error: %v", err)
 	}
@@ -286,31 +196,19 @@ func TestInspectorReturnsUnrelatedForIndependentGitHistoriesWithIdenticalTrees(t
 func TestInspectorRejectsShallowGitRepository(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	source := git.NewRepository(t.TempDir())
+	source := newGitFixture(t)
+	source.CreateCommit("Initial commit")
+	source.CreateCommit("Second commit")
 
-	testutil.InitRepository(t, source)
-	testutil.CreateCommit(t, source, "Initial commit")
-	testutil.CreateCommit(t, source, "Second commit")
+	clone := source.ShallowClone()
 
-	directory := t.TempDir()
+	inspector := distribution.NewInspector(clone.Repository)
 
-	_, err := source.Run(
-		ctx,
-		"clone",
-		"--no-local",
-		"--depth=1",
-		".",
-		directory,
+	status, err := inspector.Inspect(
+		context.Background(),
+		"HEAD",
+		"HEAD",
 	)
-	if err != nil {
-		t.Fatalf("unable to clone shallow repository: %v", err)
-	}
-
-	repository := git.NewRepository(directory)
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "HEAD", "HEAD")
 
 	if !errors.Is(err, distribution.ErrShallowRepository) {
 		t.Fatalf("expected ErrShallowRepository, got %v", err)
@@ -345,16 +243,13 @@ func TestInspectorRejectsInvalidGitRevisions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx := context.Background()
-			repository := git.NewRepository(t.TempDir())
+			fixture := newGitFixture(t)
+			fixture.CreateCommit("Initial commit")
 
-			testutil.InitRepository(t, repository)
-			testutil.CreateCommit(t, repository, "Initial commit")
-
-			inspector := distribution.NewInspector(repository)
+			inspector := distribution.NewInspector(fixture.Repository)
 
 			status, err := inspector.Inspect(
-				ctx,
+				context.Background(),
 				tt.extracted,
 				tt.distribution,
 			)
@@ -373,15 +268,16 @@ func TestInspectorRejectsInvalidGitRevisions(t *testing.T) {
 func TestInspectorPreservesOriginalGitCommandError(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	repository := git.NewRepository(t.TempDir())
+	fixture := newGitFixture(t)
+	fixture.CreateCommit("Initial commit")
 
-	testutil.InitRepository(t, repository)
-	testutil.CreateCommit(t, repository, "Initial commit")
+	inspector := distribution.NewInspector(fixture.Repository)
 
-	inspector := distribution.NewInspector(repository)
-
-	status, err := inspector.Inspect(ctx, "main", "missing-distribution")
+	status, err := inspector.Inspect(
+		context.Background(),
+		"main",
+		"missing-distribution",
+	)
 
 	if err == nil {
 		t.Fatal("expected Git command error")
