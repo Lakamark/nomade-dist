@@ -2,9 +2,13 @@ package distribution_test
 
 import (
 	"context"
+	"errors"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomad-relay-dist/internal/git"
 )
 
 func TestInspectorInspectRemoteReturnsUpToDateForIdenticalGitCommits(
@@ -123,5 +127,114 @@ func TestInspectorInspectRemoteReturnsUpToDateForIdenticalGitTrees(
 
 	if status != distribution.UpToDate {
 		t.Fatalf("expected UpToDate, got %s", status)
+	}
+}
+
+func TestInspectorInspectRemoteReturnsUnrelatedForIndependentGitHistories(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Core\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := newGitFixture(t)
+	remote.StageFile("README.md", "Independent distribution\n")
+	remote.CreateCommit("Initial distribution commit")
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, err := inspector.InspectRemote(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unexpected remote inspection error: %v", err)
+	}
+
+	if status != distribution.Unrelated {
+		t.Fatalf("expected Unrelated, got %s", status)
+	}
+}
+
+func TestInspectorInspectRemoteReturnsUnrelatedForIdenticalTreesWithoutCommonHistory(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Core\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := newGitFixture(t)
+	remote.StageFile("README.md", "NomadRelay Core\n")
+	remote.CreateCommit("Independent distribution commit")
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, err := inspector.InspectRemote(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unexpected remote inspection error: %v", err)
+	}
+
+	if status != distribution.Unrelated {
+		t.Fatalf("expected Unrelated, got %s", status)
+	}
+}
+
+func TestInspectorInspectRemotePreservesFetchCommandError(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Core\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := filepath.Join(t.TempDir(), "missing-repository")
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, err := inspector.InspectRemote(
+		context.Background(),
+		"main",
+		remote,
+		"main",
+	)
+
+	if err == nil {
+		t.Fatal("expected Git command error")
+	}
+
+	if status != distribution.Unknown {
+		t.Fatalf("expected Unknown, got %s", status)
+	}
+
+	var commandError *git.CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected *git.CommandError, got %T: %v", err, err)
+	}
+
+	if commandError.Command != "fetch" {
+		t.Fatalf("expected fetch, got %q", commandError.Command)
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected *exec.ExitError, got %v", err)
+	}
+
+	if exitError.ExitCode() == 0 {
+		t.Fatal("expected a non-zero Git exit code")
 	}
 }
