@@ -1,6 +1,9 @@
 package git
 
 import (
+	"context"
+	"errors"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -94,4 +97,43 @@ func allowedProtocols(
 	}
 
 	return strings.Join(allowed, ":")
+}
+
+// readTransportConfig reads the effective Git transport policies.
+func (r *Repository) readTransportConfig(
+	ctx context.Context,
+) (map[string]string, error) {
+	output, err := r.Run(
+		ctx,
+		"config",
+		"--null",
+		"--get-regexp",
+		`^protocol(\.(file|https|ssh))?\.allow$`,
+	)
+	if err != nil {
+		var exitError *exec.ExitError
+
+		// Git returns exit code 1 when no configuration matches.
+		if ctx.Err() == nil &&
+			errors.As(err, &exitError) &&
+			exitError.ExitCode() == 1 &&
+			len(exitError.Stderr) == 0 {
+			return make(map[string]string), nil
+		}
+
+		return nil, err
+	}
+
+	config := make(map[string]string)
+
+	for entry := range strings.SplitSeq(output, "\x00") {
+		if entry == "" {
+			continue
+		}
+
+		key, value, _ := strings.Cut(entry, "\n")
+		config[key] = value
+	}
+
+	return config, nil
 }

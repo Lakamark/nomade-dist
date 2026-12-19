@@ -1,6 +1,14 @@
 package git
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
 
 func TestAllowedProtocolsReturnsDefaultProtocols(t *testing.T) {
 	t.Parallel()
@@ -335,5 +343,258 @@ func TestAllowedProtocolsPreservesCombinedRestrictions(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestRepositoryReadTransportConfigReturnsLocalPolicy(t *testing.T) {
+	isolateGitConfig(t)
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	_, err := repository.Run(
+		ctx,
+		"config",
+		"--local",
+		"protocol.file.allow",
+		"never",
+	)
+	if err != nil {
+		t.Fatalf("unable to configure file transport: %v", err)
+	}
+
+	config, err := repository.readTransportConfig(ctx)
+	if err != nil {
+		t.Fatalf("unable to read transport configuration: %v", err)
+	}
+
+	actual, exists := config["protocol.file.allow"]
+	if !exists {
+		t.Fatal("expected file transport policy")
+	}
+
+	if actual != "never" {
+		t.Fatalf("expected file policy %q, got %q", "never", actual)
+	}
+}
+
+func TestRepositoryReadTransportConfigReturnsEmptyConfiguration(t *testing.T) {
+	isolateGitConfig(t)
+
+	repository := newTestRepository(t)
+
+	config, err := repository.readTransportConfig(
+		context.Background(),
+	)
+	if err != nil {
+		t.Fatalf("unexpected configuration error: %v", err)
+	}
+
+	if config == nil {
+		t.Fatal("expected a non-nil configuration map")
+	}
+
+	if len(config) != 0 {
+		t.Fatalf("expected empty configuration, got %v", config)
+	}
+}
+
+func TestRepositoryReadTransportConfigFiltersUnrelatedKeys(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	settings := map[string]string{
+		"protocol.allow":       "never",
+		"protocol.https.allow": "always",
+		"protocol.ssh.allow":   "user",
+		"protocol.file.allow":  "never",
+		"protocol.http.allow":  "always",
+		"protocol.git.allow":   "always",
+		"protocol.version":     "2",
+		"user.name":            "NomadRelay Tests",
+	}
+
+	for key, value := range settings {
+		_, err := repository.Run(
+			ctx,
+			"config",
+			"--local",
+			key,
+			value,
+		)
+		if err != nil {
+			t.Fatalf("unable to configure %q: %v", key, err)
+		}
+	}
+
+	actual, err := repository.readTransportConfig(ctx)
+	if err != nil {
+		t.Fatalf("unable to read transport configuration: %v", err)
+	}
+
+	expected := map[string]string{
+		"protocol.allow":       "never",
+		"protocol.https.allow": "always",
+		"protocol.ssh.allow":   "user",
+		"protocol.file.allow":  "never",
+	}
+
+	if !maps.Equal(actual, expected) {
+		t.Fatalf("expected configuration %v, got %v", expected, actual)
+	}
+}
+
+func TestRepositoryReadTransportConfigUsesLastConfiguredValue(t *testing.T) {
+	isolateGitConfig(t)
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	values := []string{
+		"always",
+		"user",
+		"never",
+	}
+
+	for _, value := range values {
+		_, err := repository.Run(
+			ctx,
+			"config",
+			"--local",
+			"--add",
+			"protocol.file.allow",
+			value,
+		)
+		if err != nil {
+			t.Fatalf("unable to configure file policy %q: %v", value, err)
+		}
+	}
+
+	config, err := repository.readTransportConfig(ctx)
+	if err != nil {
+		t.Fatalf("unable to read transport configuration: %v", err)
+	}
+
+	actual, exists := config["protocol.file.allow"]
+	if !exists {
+		t.Fatal("expected file transport policy")
+	}
+
+	if actual != "never" {
+		t.Fatalf("expected last policy %q, got %q", "never", actual)
+	}
+}
+
+func TestRepositoryReadTransportConfigPreservesEmptyValues(t *testing.T) {
+	isolateGitConfig(t)
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	_, err := repository.Run(
+		ctx,
+		"config",
+		"--local",
+		"protocol.file.allow",
+		"",
+	)
+	if err != nil {
+		t.Fatalf("unable to configure empty file policy: %v", err)
+	}
+
+	config, err := repository.readTransportConfig(ctx)
+	if err != nil {
+		t.Fatalf("unable to read transport configuration: %v", err)
+	}
+
+	actual, exists := config["protocol.file.allow"]
+	if !exists {
+		t.Fatal("expected explicitly empty file transport policy")
+	}
+
+	if actual != "" {
+		t.Fatalf("expected empty file policy, got %q", actual)
+	}
+}
+
+func TestRepositoryReadTransportConfigPreservesGitErrors(t *testing.T) {
+	isolateGitConfig(t)
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	path := filepath.Join(repository.directory, ".git", "config")
+
+	err := os.WriteFile(
+		path,
+		[]byte("[invalid configuration\n"),
+		0644,
+	)
+	if err != nil {
+		t.Fatalf("unable to write invalid Git configuration: %v", err)
+	}
+
+	config, err := repository.readTransportConfig(ctx)
+
+	if err == nil {
+		t.Fatal("expected Git configuration error")
+	}
+
+	if config != nil {
+		t.Fatalf("expected nil configuration, got %v", config)
+	}
+
+	var commandError *CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected *CommandError, got %T: %v", err, err)
+	}
+
+	if commandError.Command != "config" {
+		t.Fatalf("expected config command, got %q", commandError.Command)
+	}
+
+	var exitError *exec.ExitError
+
+	if !errors.As(err, &exitError) {
+		t.Fatalf("expected *exec.ExitError, got %v", err)
+	}
+
+	if len(exitError.Stderr) == 0 {
+		t.Fatal("expected Git configuration diagnostics")
+	}
+}
+
+func TestRepositoryReadTransportConfigPreservesContextCancellation(t *testing.T) {
+	isolateGitConfig(t)
+
+	repository := newTestRepository(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	config, err := repository.readTransportConfig(ctx)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context cancellation, got %v", err)
+	}
+
+	if config != nil {
+		t.Fatalf("expected nil configuration, got %v", config)
+	}
+
+	var commandError *CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected *CommandError, got %T: %v", err, err)
+	}
+
+	if commandError.Command != "config" {
+		t.Fatalf("expected config command, got %q", commandError.Command)
 	}
 }
