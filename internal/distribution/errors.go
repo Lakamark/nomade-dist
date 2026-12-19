@@ -9,3 +9,15 @@ var (
 		"distribution inspection requires a complete repository history",
 	)
 )
+
+// ErrEmptyPackagePrefix indicates that the package prefix
+// is empty or contains only whitespace.
+var ErrEmptyPackagePrefix = errors.New("package prefix must not be empty")
+
+// ErrEmptyPackageRemote indicates that the package remote
+// is empty or contains only whitespace.
+var ErrEmptyPackageRemote = errors.New("package remote must not be empty")
+
+// ErrEmptyPackageBranch indicates that the package branch
+// is empty or contains only whitespace.
+var ErrEmptyPackageBranch = errors.New("package branch must not be empty")
