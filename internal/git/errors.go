@@ -8,4 +8,7 @@ var (
 
 	// ErrEmptyPrefix indicates that a subtree prefix was not provided.
 	ErrEmptyPrefix = errors.New("subtree prefix must not be empty")
+
+	// ErrShallowRepository indicates that the repository history is incomplete.
+	ErrShallowRepository = errors.New("cannot extract a subtree from a shallow repository")
 )
