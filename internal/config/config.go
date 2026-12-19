@@ -34,6 +34,13 @@ type rawConfig struct {
 	Packages map[string]rawPackage `json:"packages"`
 }
 
+// packageDestination identifies a distribution destination
+// by its remote and branch.
+type packageDestination struct {
+	remote string
+	branch string
+}
+
 // rawPackage represents a package definition before validation.
 type rawPackage struct {
 	Prefix string `json:"prefix"`
@@ -90,6 +97,7 @@ func Decode(reader io.Reader) (*Config, error) {
 	}
 
 	packages := make(map[string]distribution.Package, len(raw.Packages))
+	destinations := make(map[packageDestination]string, len(raw.Packages))
 
 	for _, name := range slices.Sorted(maps.Keys(raw.Packages)) {
 		if strings.TrimSpace(name) == "" {
@@ -111,6 +119,21 @@ func Decode(reader io.Reader) (*Config, error) {
 			return nil, fmt.Errorf("package %q: %w", name, err)
 		}
 
+		destination := packageDestination{
+			remote: pkg.Remote(),
+			branch: pkg.Branch(),
+		}
+
+		if existing, found := destinations[destination]; found {
+			return nil, fmt.Errorf(
+				"%w: packages %q and %q",
+				ErrDuplicatePackageDestination,
+				existing,
+				name,
+			)
+		}
+
+		destinations[destination] = name
 		packages[name] = pkg
 	}
 

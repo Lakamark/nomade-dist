@@ -43,3 +43,9 @@ var ErrInvalidPropertyCase = errors.New("invalid JSON property casing")
 var ErrConfigurationTooLarge = errors.New(
 	"configuration exceeds the maximum allowed size",
 )
+
+// ErrDuplicatePackageDestination indicates that multiple packages
+// target the same remote and branch.
+var ErrDuplicatePackageDestination = errors.New(
+	"duplicate package destination",
+)
