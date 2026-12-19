@@ -400,3 +400,99 @@ func TestRepositorySplitSubtreeCachedRejectsShallowRepository(t *testing.T) {
 		t.Fatal("expected the cache entry to remain unchanged")
 	}
 }
+
+func TestRepositorySplitSubtreeCachedChecksShallowOnce(t *testing.T) {
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	stageTestFile(t, repository, "packages/core/README.md", "Core package")
+	createTestCommit(t, repository, "Add Core package")
+
+	traceFile := filepath.Join(t.TempDir(), "cold.json")
+
+	t.Setenv("GIT_TRACE2_EVENT", filepath.ToSlash(traceFile))
+
+	_, err := repository.SplitSubtreeCached(
+		ctx,
+		"HEAD",
+		"packages/core",
+	)
+	if err != nil {
+		t.Fatalf("cold extraction failed: %v", err)
+	}
+
+	commands := readGitTraceCommands(t, traceFile)
+	count := 0
+
+	for _, args := range commands {
+		if len(args) == 3 &&
+			args[1] == "rev-parse" &&
+			args[2] == "--is-shallow-repository" {
+			count++
+		}
+	}
+
+	if count != 1 {
+		t.Fatalf("expected one shallow repository check, got %d", count)
+	}
+}
+
+func TestRepositorySplitSubtreeCachedResolvesSourceCommitOnce(t *testing.T) {
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	stageTestFile(t, repository, "packages/core/README.md", "Core package")
+	stageTestFile(t, repository, "README.md", "Monorepo documentation")
+
+	createTestCommit(t, repository, "Add Core package")
+
+	sourceCommit, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve source commit: %v", err)
+	}
+
+	traceFile := filepath.Join(t.TempDir(), "cold.json")
+
+	t.Setenv("GIT_TRACE2_EVENT", filepath.ToSlash(traceFile))
+
+	_, err = repository.SplitSubtreeCached(
+		ctx,
+		"HEAD",
+		"packages/core",
+	)
+	if err != nil {
+		t.Fatalf("cold extraction failed: %v", err)
+	}
+
+	commands := readGitTraceCommands(t, traceFile)
+
+	headResolutions := 0
+	sourceResolutions := 0
+
+	for _, args := range commands {
+		if len(args) != 5 ||
+			args[1] != "rev-parse" ||
+			args[2] != "--verify" ||
+			args[3] != "--end-of-options" {
+			continue
+		}
+
+		switch args[4] {
+		case "HEAD^{commit}":
+			headResolutions++
+		case sourceCommit + "^{commit}":
+			sourceResolutions++
+		}
+	}
+
+	if headResolutions != 1 {
+		t.Errorf("expected one HEAD resolution, got %d", headResolutions)
+	}
+
+	if sourceResolutions != 0 {
+		t.Errorf(
+			"expected no redundant source commit resolution, got %d",
+			sourceResolutions,
+		)
+	}
+}

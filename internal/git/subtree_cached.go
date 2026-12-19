@@ -47,7 +47,7 @@ func (r *Repository) SplitSubtreeCached(
 		return cached, nil
 	}
 
-	extracted, err := r.SplitSubtree(ctx, sourceCommit, prefix)
+	extracted, err := r.splitResolvedSubtree(ctx, sourceCommit, prefix)
 	if err != nil {
 		return "", err
 	}
