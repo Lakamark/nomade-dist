@@ -12,10 +12,27 @@ import (
 const processWaitDelay = 500 * time.Millisecond
 
 // Run executes a Git command and preserves its underlying errors.
-func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {
+func (r *Repository) Run(
+	ctx context.Context,
+	args ...string,
+) (string, error) {
+	return r.runWithEnvironment(ctx, nil, args...)
+}
+
+// runWithEnvironment executes Git with additional environment
+// variables scoped to the child process.
+func (r *Repository) runWithEnvironment(
+	ctx context.Context,
+	environment []string,
+	args ...string,
+) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.directory
 	cmd.WaitDelay = processWaitDelay
+
+	if len(environment) > 0 {
+		cmd.Env = append(cmd.Environ(), environment...)
+	}
 
 	output, err := cmd.Output()
 	if err != nil {
