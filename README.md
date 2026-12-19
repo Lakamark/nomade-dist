@@ -1,26 +1,19 @@
 # NomadRelay Dist
 
-NomadRelay Dist is an experimental Go tool for managing package
-distribution from the [NomadRelay monorepo](https://github.com/Lakamark/nomad-relay)
-while preserving Git history.
+NomadRelay Dist is an experimental Go tool for distributing packages
+from the [NomadRelay monorepo](https://github.com/Lakamark/nomad-relay)
+while preserving each package's Git history.
 
-The project aims to provide reliable package extraction, integrity
-verification and synchronization inspection through a standalone
-executable.
-
-The first distribution target is
-[NomadRelay Core](https://github.com/Lakamark/nomad-relay-core),
-extracted from `packages/core`.
+The first target is [NomadRelay Core](https://github.com/Lakamark/nomad-relay-core).
+Its source lives in `packages/core`. The tool can extract that directory
+and compare its history and contents with the distribution branch.
 
 ## Current status
 
-NomadRelay Dist is under active development.
-
-The CLI currently supports `--help` and `-h`.
-
-Package extraction, persistent caching and distribution inspection
-are implemented in the internal Go packages. CLI integration is
-still in development.
+**The CLI currently supports only `--help` and `-h`.** Developers can
+use the internal Go packages to load configuration, extract packages
+and inspect distributions. The CLI does not yet read a configuration
+file or run these operations.
 
 | Capability | Status |
 |---|---|
@@ -31,7 +24,7 @@ still in development.
 | Local distribution inspection | Implemented |
 | Remote distribution inspection | Implemented |
 | Git transport restrictions | Implemented |
-| Package configuration | Planned |
+| Package configuration | Implemented |
 | Distribution status command | Planned |
 | Distribution preparation | Planned |
 | Distribution publication | Planned |
@@ -45,6 +38,41 @@ still in development.
 - Commit, tree and subtree resolution.
 - Shallow repository detection.
 - Commit ancestry and merge base resolution.
+
+### Package configuration
+
+Each entry in the [example configuration](nomadrelay-dist.example.json)
+maps a package identifier to a source directory and a destination
+repository and branch.
+
+```json
+{
+  "packages": {
+    "core": {
+      "prefix": "packages/core",
+      "remote": "https://github.com/Lakamark/nomad-relay-core.git",
+      "branch": "main"
+    }
+  }
+}
+```
+
+For `core`, the source is `packages/core` relative to the monorepo root.
+The destination is the `main` branch of `nomad-relay-core`.
+
+- Use lowercase identifiers such as `core` or `http-client-v2`.
+- Use forward slashes in source paths, including on Windows.
+- Give each package a unique combination of `remote` and `branch`.
+  Two entries can share a source directory when their destinations differ.
+
+The loader accepts a single JSON document up to 1 MiB. It rejects
+unknown properties, incorrect property casing and duplicate keys.
+It validates packages in lexicographic order and preserves underlying
+file and validation errors.
+
+Loading a configuration does not contact Git servers or check whether
+the source directory exists. See [Package configuration](docs/package-configuration.md)
+for the exact validation rules and examples of `Load` and `Decode`.
 
 ### Package extraction
 
@@ -132,7 +160,7 @@ Run the CLI.
 go run ./cmd/nomadrelay-dist --help
 ```
 
-Expected output:
+The help command prints the following usage line.
 
 ```text
 Usage: nomadrelay-dist <command> <package>
@@ -141,7 +169,7 @@ Usage: nomadrelay-dist <command> <package>
 The compiled CLI writes help to standard output and exits
 with code 0.
 
-Missing or unsupported arguments print usage to standard error
+When running the compiled executable, missing or unsupported arguments print usage to standard error
 and exit with code 2.
 
 ### Build the executable
@@ -158,11 +186,14 @@ and `nomadrelay-dist.exe` on Windows.
 | Package | Responsibility |
 |---|---|
 | `cmd/nomadrelay-dist` | CLI entry point and argument handling. |
+| `internal/config` | Load JSON, validate configuration and look up packages. |
 | `internal/git` | Git execution, extraction, caching and remote fetching. |
-| `internal/distribution` | Synchronization rules and distribution inspection. |
+| `internal/distribution` | Package definitions, synchronization rules and distribution inspection. |
 | `internal/testutil` | Shared Git test fixtures and helpers. |
 
-The distribution package defines its own repository interface.
+The configuration package builds validated package definitions through
+`distribution.NewPackage`. The distribution package defines the repository
+interface used by its inspector.
 
 The Git package implements this interface without depending
 on the distribution package.
@@ -180,6 +211,18 @@ go build ./...
 go test -count=1 -shuffle=on -cover -timeout 180s ./...
 go vet ./...
 git diff --check
+```
+
+### Configuration tests
+
+```sh
+go test -count=1 -v -timeout 30s ./internal/config
+```
+
+To check the example file independently, run the following test.
+
+```sh
+go test -count=1 -v -timeout 15s -run '^TestExampleConfigurationIsValid$' ./internal/config
 ```
 
 ### Git tests
@@ -209,6 +252,9 @@ go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./int
 ### Package documentation
 
 ```sh
+go doc ./internal/config
+go doc ./internal/config.Config
+go doc ./internal/distribution.Package
 go doc ./internal/git.Repository
 go doc ./internal/distribution.Inspector
 go doc ./internal/distribution.Status
@@ -221,6 +267,10 @@ isolated temporary Git repositories.
 
 Unit tests verify synchronization rules, operation ordering
 and error propagation through repository stubs.
+
+Configuration tests cover JSON decoding, size limits, package validation,
+destination conflicts and file errors. The suite also loads the example
+file and checks the source and destination of `core`.
 
 Integration tests exercise Git operations, package extraction,
 cache integrity, remote fetching and distribution inspection.
@@ -236,7 +286,7 @@ GitHub Actions.
 
 ## Planned work
 
-- Introduce package configuration.
+- Connect the CLI to the package configuration loader.
 - Implement the distribution status command.
 - Prepare package distributions.
 - Publish package distributions.
@@ -246,6 +296,7 @@ GitHub Actions.
 
 | Document | Description |
 |---|---|
+| [Package configuration](docs/package-configuration.md) | JSON format, validation rules and loading examples. |
 | [Subtree extraction cache](docs/subtree-cache.md) | Cache architecture, integrity and benchmarks. |
 | [Distribution comparison](docs/distribution-comparison.md) | Synchronization rules and comparison logic. |
 | [Remote distribution inspection](docs/remote-inspection.md) | Remote fetching, reference isolation and cleanup. |
