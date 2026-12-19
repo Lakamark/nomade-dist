@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
 )
@@ -62,7 +64,9 @@ func Decode(reader io.Reader) (*Config, error) {
 
 	packages := make(map[string]distribution.Package, len(raw.Packages))
 
-	for name, definition := range raw.Packages {
+	for _, name := range slices.Sorted(maps.Keys(raw.Packages)) {
+		definition := raw.Packages[name]
+
 		pkg, err := distribution.NewPackage(
 			definition.Prefix,
 			definition.Remote,
