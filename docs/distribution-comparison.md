@@ -1,60 +1,78 @@
 # Distribution comparison
 
-NomadRelay Dist compares an extracted package commit with its
-distribution commit to determine their synchronization status.
+NomadRelay Dist determines whether an extracted package and its
+distribution are synchronized by comparing Git commit ancestry
+and tree identity.
 
-The comparison relies on Git commit ancestry and tree identity.
-It operates entirely on objects available in the local repository.
-
-## Objectives
-
-- Determine whether a package distribution is up to date.
-- Detect changes available for distribution.
-- Detect independent changes in the distribution repository.
-- Identify divergent and unrelated histories.
-- Reject incomplete Git histories.
-- Preserve underlying Git errors.
-- Avoid unnecessary Git operations.
+The comparison supports both local and remote distributions
+through a shared set of synchronization rules.
 
 ## Architecture
 
-The comparison implementation separates distribution rules from
-Git infrastructure.
+The implementation separates synchronization rules from Git
+infrastructure.
 
-### Distribution layer
-
-The `internal/distribution` package defines:
-
-- `Status` and its synchronization states.
-- `Repository`, the repository contract required by the inspector.
-- `Inspector`, which implements the comparison rules.
-- Distribution-specific errors.
-
-### Git layer
-
-The `internal/git` package provides the concrete implementation
-of the repository contract.
-
-It handles:
-
-- Git command execution.
-- Revision resolution.
-- Shallow repository detection.
-- Merge base resolution.
-- Tree resolution.
-- Git error preservation.
+| Component | Responsibility |
+|---|---|
+| `distribution.Status` | Represent synchronization states. |
+| `distribution.Inspector` | Coordinate inspections and apply synchronization rules. |
+| `distribution.Repository` | Define the repository operations required by the inspector. |
+| `git.Repository` | Execute Git operations and preserve underlying errors. |
 
 The distribution package depends on its own repository interface,
-allowing the comparison rules to be tested independently of Git.
+allowing synchronization rules to be tested independently of Git.
+
+## Inspection modes
+
+### Local inspection
+
+`Inspector.Inspect()` compares two revisions available in the
+local repository.
+
+```go
+status, err := inspector.Inspect(
+    ctx,
+    extractedCommit,
+    distributionCommit,
+)
+```
+
+Both revisions are resolved to commit identifiers before
+comparison.
+
+### Remote inspection
+
+`Inspector.InspectRemote()` compares an extracted revision with
+a branch from a remote repository.
+
+```go
+status, err := inspector.InspectRemote(
+    ctx,
+    extractedCommit,
+    remote,
+    branch,
+)
+```
+
+The inspector resolves the extracted revision before fetching
+the remote branch, avoiding unnecessary remote operations when
+the local revision is invalid.
+
+The fetched commit identifier is used directly during comparison.
+
+See [Remote distribution inspection](remote-inspection.md) for
+fetch isolation, temporary references and cleanup.
 
 ## Synchronization statuses
 
+The `Status` type defines six synchronization states.
+
 | Status | Meaning |
 |---|---|
-| `Unknown` | The comparison could not determine a valid status. |
+| `Unknown` | The inspection could not determine a valid status. |
 | `UpToDate` | The commits are identical or share history and have identical trees. |
-| `UpdateAvailable` | The distribution commit is an ancestor of the extracted commit and their trees differ. |
-| `DistributionAhead` | The extracted commit is an ancestor of the distribution commit and their trees differ. |
+| `UpdateAvailable` | The distribution is an ancestor of the extracted commit and their trees differ. |
+| `DistributionAhead` | The extracted commit is an ancestor of the distribution and their trees differ. |
 | `Diverged` | Both commits share history, neither is an ancestor of the other, and their trees differ. |
 | `Unrelated` | The commits have no common ancestor. |
 
@@ -62,90 +80,70 @@ allowing the comparison rules to be tested independently of Git.
 
 ## Comparison workflow
 
-The inspector performs the following operations in order:
+Both inspection modes reject shallow local repositories and
+obtain resolved commit identifiers before delegating to
+`compareResolvedCommits()`.
 
-1. Check whether the repository is shallow.
-2. Resolve the extracted revision to a commit identifier.
-3. Resolve the distribution revision to a commit identifier.
-4. Compare the resolved commit identifiers.
-5. Determine whether a common ancestor exists.
-6. Resolve and compare both commit trees.
-7. Determine the synchronization direction using the merge base.
-
-The comparison stops as soon as a status or error can be returned.
-
-### Decision diagram
+The comparison stops as soon as a synchronization status can
+be determined.
 
 ```mermaid
 flowchart TD
-    A[Start inspection] --> B{Shallow repository?}
-    B -->|Yes| C[Unknown with error]
-    B -->|No| D[Resolve both revisions]
-    D --> E{Identical commits?}
-    E -->|Yes| F[UpToDate]
-    E -->|No| G[Resolve merge base]
-    G --> H{Common ancestor?}
-    H -->|No| I[Unrelated]
-    H -->|Yes| J[Resolve both trees]
-    J --> K{Identical trees?}
-    K -->|Yes| F
-    K -->|No| L{Merge base equals distribution?}
-    L -->|Yes| M[UpdateAvailable]
-    L -->|No| N{Merge base equals extracted commit?}
-    N -->|Yes| O[DistributionAhead]
-    N -->|No| P[Diverged]
+    A[Resolved commits] --> B{Identical commits?}
+
+    B -->|Yes| C[UpToDate]
+    B -->|No| D[Resolve merge base]
+
+    D --> E{Common ancestor?}
+    E -->|No| F[Unrelated]
+    E -->|Yes| G[Compare commit trees]
+
+    G --> H{Identical trees?}
+    H -->|Yes| C
+    H -->|No| I{Merge base equals distribution?}
+
+    I -->|Yes| J[UpdateAvailable]
+    I -->|No| K{Merge base equals extraction?}
+
+    K -->|Yes| L[DistributionAhead]
+    K -->|No| M[Diverged]
 ```
 
-Any repository operation that returns an error immediately
-terminates the inspection with `Unknown` and the original error.
+Any repository operation that fails terminates the inspection
+with `Unknown` and the underlying error.
 
-## Revision resolution
+## Commit identity and history compatibility
 
-Each input revision is resolved once before comparing commits.
+Different Git commits can reference the same tree.
 
-Subsequent operations use the resolved commit identifiers.
+This can occur when commits differ in metadata, messages or
+parent history while representing identical tracked contents.
 
-This prevents later changes to branch references from affecting
-the remaining comparison operations.
+For distribution purposes, identical trees represent equivalent
+package contents, including file modes and Git object references.
 
-The two revisions are resolved sequentially and do not constitute
-an atomic snapshot of both references.
+However, distinct commits must share a common ancestor before
+tree equality can establish synchronization.
 
-## Commit identity and tree identity
+| Same commit | Common history | Same tree | Status |
+|---|---|---|---|
+| Yes | Yes | Yes | `UpToDate` |
+| No | Yes | Yes | `UpToDate` |
+| No | No | Yes | `Unrelated` |
+| No | No | No | `Unrelated` |
 
-A Git commit contains metadata, parent references and a tree
-identifier.
+Checking history compatibility before tree equality prevents
+independently initialized repositories from being classified
+as synchronized solely because their contents match.
 
-Two different commits can reference the same tree.
+## Determining synchronization direction
 
-For package distribution, identical trees represent identical
-tracked contents, including file modes and Git object references.
-
-Commits with identical trees are considered up to date when they
-share a common history.
-
-This allows the inspector to recognize equivalent package contents
-despite differences in commit history.
-
-## History compatibility
-
-A common ancestor must exist before tree equality can establish
-that two distinct commits are up to date.
-
-Independent histories remain unrelated even when their trees
-are identical.
-
-This prevents independently initialized repositories from being
-classified as synchronized solely because their contents match.
-
-## Merge base reuse
-
-The inspector reuses the merge base to determine synchronization
+When two commits share history but reference different trees,
+the inspector reuses the merge base to determine synchronization
 direction.
 
 Given an extracted commit `E`, a distribution commit `D` and
-a merge base `B`, the following rules apply after confirming
-that the trees differ:
+a merge base `B`:
 
 | Condition | Status |
 |---|---|
@@ -156,47 +154,46 @@ that the trees differ:
 This avoids two additional ancestry checks through
 `IsAncestor()`.
 
-`IsAncestor()` remains available as an independent Git operation.
+## Revision consistency
+
+Each input revision is resolved once.
+
+Subsequent comparison operations use commit identifiers,
+preventing later reference changes from affecting the remaining
+comparison operations.
+
+The commits are obtained sequentially. Their resolution does
+not provide an atomic snapshot of both references.
 
 ## Shallow repositories
 
-Shallow repositories contain incomplete commit histories.
+Incomplete Git history can prevent reliable ancestry detection.
 
-Missing ancestors can prevent Git from identifying relationships
-between commits correctly.
+Both inspection modes reject shallow local repositories before
+resolving the extracted revision or fetching a remote branch.
 
-The inspector rejects shallow repositories before resolving
-either revision.
-
-The returned values are:
-
-- `Unknown`
-- `ErrShallowRepository`
-
-This rule also applies when both input revisions are identical.
+The inspector returns `Unknown` and `ErrShallowRepository`,
+including when the input revisions would otherwise resolve to
+identical commits.
 
 ## Error handling
 
-The inspector preserves errors returned by repository operations.
+Repository errors are propagated to the caller.
 
-Callers can use `errors.Is` and `errors.As` to inspect the
-underlying error chain.
+Callers can inspect underlying errors through `errors.Is()`
+and `errors.As()`, including Git command failures, invalid
+revisions, cancellation and deadline expiration.
 
-This includes:
+A missing common ancestor is a valid comparison result.
+The inspector returns `Unrelated` without an error.
 
-- Invalid revisions.
-- Git command failures.
-- Context cancellation.
-- Deadline expiration.
-- Repository inspection failures.
+## Performance
 
-A missing common ancestor is a valid comparison result and
-returns `Unrelated` without an error.
+Early returns, resolved commit identifiers and merge base reuse
+reduce the number of Git commands required during comparison.
 
-## Git operations
-
-The inspector minimizes repository operations through early
-returns and merge base reuse.
+The following counts apply to local inspection through
+`Inspect()`.
 
 | Scenario | Git commands |
 |---|---:|
@@ -208,45 +205,31 @@ returns and merge base reuse.
 | Distribution ahead | 6 |
 | Diverged histories | 6 |
 
-These counts describe the current Git implementation for
-successful repository operations, including the shallow
-repository check.
+These counts include the shallow repository check and assume
+successful Git operations.
+
+Remote inspection requires additional Git operations for
+branch validation, transport configuration, fetching and
+temporary reference management.
 
 ## Testing strategy
 
-### Unit tests
+Unit tests use repository stubs to verify synchronization
+rules, operation ordering and error propagation.
 
-Unit tests use a repository stub to verify comparison rules,
-error propagation and operation ordering independently of Git.
+Integration tests use isolated temporary Git repositories to
+exercise both inspection modes against the concrete Git
+implementation.
 
-### Integration tests
+The test suite covers all synchronization states, incomplete
+histories, invalid revisions and underlying Git errors.
 
-Integration tests use isolated temporary Git repositories and
-the concrete `git.Repository` implementation.
+```shell
+go test -count=1 -shuffle=on -cover -timeout 180s ./internal/distribution
+```
 
-The integration suite covers:
+## Related documentation
 
-- Identical commits.
-- Identical trees with shared history.
-- Available updates.
-- Distributions ahead of extracted packages.
-- Divergent histories.
-- Unrelated histories.
-- Unrelated histories with identical trees.
-- Shallow repositories.
-- Invalid revisions.
-- Preservation of underlying Git command errors.
-
-Fixtures use temporary directories managed by the Go testing
-framework.
-
-Tests can execute concurrently without sharing repository state.
-
-## Scope
-
-The inspector performs a read-only comparison of existing
-Git objects.
-
-Remote fetching, temporary reference management, package
-configuration, distribution preparation and publication are
-outside its responsibilities.
+- [Remote distribution inspection](remote-inspection.md)
+- [Git transport policy](git-transport.md)
+- [Subtree cache](subtree-cache.md)
