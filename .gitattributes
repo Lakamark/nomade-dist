@@ -12,6 +12,7 @@ go.sum text eol=lf
 # Configuration
 *.yaml text eol=lf
 *.yml text eol=lf
+*.json text eol=lf
 
 # Git configuration
 .gitattributes text eol=lf
