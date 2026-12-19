@@ -4,11 +4,13 @@ NomadRelay Dist is an experimental Go tool for managing package
 distribution from the [NomadRelay monorepo](https://github.com/Lakamark/nomad-relay)
 while preserving Git history.
 
-The first distribution target is `packages/core`.
-
 The project aims to provide reliable package extraction, integrity
 verification and synchronization inspection through a standalone
 executable.
+
+The first distribution target is
+[NomadRelay Core](https://github.com/Lakamark/nomad-relay-core),
+extracted from `packages/core`.
 
 ## Current status
 
@@ -16,40 +18,53 @@ NomadRelay Dist is under active development.
 
 The CLI currently supports `--help` and `-h`.
 
-Package distribution commands are still in development.
-The CLI does not yet extract packages, inspect remote distributions,
-create preparation branches or publish changes.
+Package extraction, persistent caching and distribution inspection
+are implemented in the internal Go packages. CLI integration is
+still in development.
+
+| Capability | Status |
+|---|---|
+| Git command execution | Implemented |
+| Package extraction | Implemented |
+| Extraction integrity verification | Implemented |
+| Persistent subtree cache | Implemented |
+| Local distribution inspection | Implemented |
+| Remote distribution inspection | Implemented |
+| Git transport restrictions | Implemented |
+| Package configuration | Planned |
+| Distribution status command | Planned |
+| Distribution preparation | Planned |
+| Distribution publication | Planned |
+
+## Features
 
 ### Git infrastructure
 
-The internal Git package supports:
-
-- Git command execution with context cancellation and deadlines.
+- Context cancellation and execution deadlines.
 - Structured errors preserving Git diagnostics and exit codes.
 - Commit, tree and subtree resolution.
 - Shallow repository detection.
-- Commit ancestry checks.
-- Merge base resolution.
+- Commit ancestry and merge base resolution.
 
 ### Package extraction
 
-The extraction implementation supports:
-
-- Package extraction using `git subtree split`.
-- Preservation of package history.
+- Package history preservation through `git subtree split`.
 - Extracted tree integrity verification.
 - Persistent caching through Git references.
-- Atomic cache writes.
-- Concurrent cache access.
+- Atomic cache writes and concurrent cache access.
+- Reuse of resolved commits during cold-cache extraction.
 
-### Distribution comparison
+See [Subtree extraction cache](docs/subtree-cache.md) for
+cache architecture, integrity checks and benchmark results.
 
-The distribution inspector compares extracted package commits
-with distribution commits available in the local repository.
+### Distribution inspection
 
-It supports the following synchronization statuses:
+The distribution inspector compares an extracted package commit
+with a local distribution revision or a remote distribution branch.
 
-| Status | Description |
+Both inspection modes share the same synchronization rules.
+
+| Status | Meaning |
 |---|---|
 | `Unknown` | The inspection could not determine a valid status. |
 | `UpToDate` | The commits are identical or share history and have identical trees. |
@@ -58,8 +73,31 @@ It supports the following synchronization statuses:
 | `Diverged` | Both histories have diverged and their contents differ. |
 | `Unrelated` | The commits have no common ancestor. |
 
-The inspector rejects shallow repositories and preserves
+The inspector rejects shallow local repositories and preserves
 underlying Git errors.
+
+See [Distribution comparison](docs/distribution-comparison.md)
+for synchronization rules and comparison logic.
+
+### Remote inspection
+
+Remote inspection retrieves a distribution branch through an
+isolated temporary Git reference.
+
+- No permanent remote configuration required.
+- Preservation of the current branch and working tree.
+- Preservation of existing tags and `FETCH_HEAD`.
+- Temporary reference cleanup after execution.
+- Transport restrictions based on Git configuration and
+  inherited environment permissions.
+- Cancellation and deadline propagation.
+
+Supported transports include HTTPS, SSH and local file transport,
+subject to effective transport permissions.
+
+See [Remote distribution inspection](docs/remote-inspection.md)
+and [Git transport policy](docs/git-transport.md) for implementation
+details and operational limitations.
 
 ## Requirements
 
@@ -74,11 +112,23 @@ No third-party Go dependencies are required.
 
 ## Getting started
 
-From the repository root, run:
+Clone the repository and enter the project directory.
+
+```sh
+git clone https://github.com/Lakamark/nomad-relay-dist.git
+cd nomad-relay-dist
+```
+
+Verify the development environment.
 
 ```sh
 go version
 git --version
+```
+
+Run the CLI.
+
+```sh
 go run ./cmd/nomadrelay-dist --help
 ```
 
@@ -94,14 +144,40 @@ with code 0.
 Missing or unsupported arguments print usage to standard error
 and exit with code 2.
 
+### Build the executable
+
+```sh
+go build ./cmd/nomadrelay-dist
+```
+
+The generated executable is named `nomadrelay-dist` on Linux
+and `nomadrelay-dist.exe` on Windows.
+
+## Architecture
+
+| Package | Responsibility |
+|---|---|
+| `cmd/nomadrelay-dist` | CLI entry point and argument handling. |
+| `internal/git` | Git execution, extraction, caching and remote fetching. |
+| `internal/distribution` | Synchronization rules and distribution inspection. |
+| `internal/testutil` | Shared Git test fixtures and helpers. |
+
+The distribution package defines its own repository interface.
+
+The Git package implements this interface without depending
+on the distribution package.
+
+This separation allows synchronization rules to be tested
+independently of Git infrastructure.
+
 ## Development
 
-Format, build and validate the project:
+Format, build and validate the project.
 
 ```sh
 go fmt ./...
 go build ./...
-go test -count=1 -shuffle=on -cover -timeout 60s ./...
+go test -count=1 -shuffle=on -cover -timeout 180s ./...
 go vet ./...
 git diff --check
 ```
@@ -109,19 +185,25 @@ git diff --check
 ### Git tests
 
 ```sh
-go test -count=1 -v -timeout 60s ./internal/git
+go test -count=1 -v -timeout 180s ./internal/git
 ```
 
 ### Distribution tests
 
 ```sh
-go test -count=1 -v -timeout 60s ./internal/distribution
+go test -count=1 -v -timeout 180s ./internal/distribution
+```
+
+### Remote inspection tests
+
+```sh
+go test -count=1 -v -timeout 180s -run '^TestInspectorInspectRemote' ./internal/distribution
 ```
 
 ### Shared fixture coverage
 
 ```sh
-go test -count=1 -shuffle=on -timeout 60s '-coverpkg=./internal/testutil' ./internal/git ./internal/distribution
+go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./internal/git ./internal/distribution
 ```
 
 ### Package documentation
@@ -135,46 +217,36 @@ go doc ./internal/distribution.Status
 ## Testing strategy
 
 The project combines unit tests with integration tests using
-temporary Git repositories.
+isolated temporary Git repositories.
 
-Unit tests verify synchronization rules and error propagation
-through repository stubs.
+Unit tests verify synchronization rules, operation ordering
+and error propagation through repository stubs.
 
-Integration tests verify the behavior of the concrete Git
-implementation using isolated repositories.
+Integration tests exercise Git operations, package extraction,
+cache integrity, remote fetching and distribution inspection.
 
-Temporary repositories are automatically cleaned up by the
-Go testing framework.
+Remote inspection tests use local repositories without requiring
+access to external Git hosting services.
 
-A timeout test opens a local TCP listener to simulate an
-unresponsive Git server without contacting GitHub.
+Cancellation and deadline tests use a local TCP listener to
+simulate an unresponsive remote endpoint.
 
-Continuous integration runs on Windows and Ubuntu.
-
-## Architecture
-
-| Package | Responsibility |
-|---|---|
-| `cmd/nomadrelay-dist` | CLI entry point and argument handling. |
-| `internal/git` | Git execution, revision resolution, extraction and caching. |
-| `internal/distribution` | Package synchronization rules and inspection. |
-| `internal/testutil` | Shared Git test helpers. |
-
-The distribution package defines its own repository contract.
-
-The Git package provides the concrete implementation without
-depending on the distribution package.
+Continuous integration runs on Windows and Ubuntu through
+GitHub Actions.
 
 ## Planned work
 
-- Optimize cold-cache subtree extraction.
-- Inspect remote distributions using isolated temporary references.
 - Introduce package configuration.
 - Implement the distribution status command.
 - Prepare package distributions.
+- Publish package distributions.
 - Evaluate integration with the NomadRelay monorepo.
 
 ## Documentation
 
-- [Subtree extraction cache](docs/subtree-cache.md)
-- [Distribution comparison](docs/distribution-comparison.md)
+| Document | Description |
+|---|---|
+| [Subtree extraction cache](docs/subtree-cache.md) | Cache architecture, integrity and benchmarks. |
+| [Distribution comparison](docs/distribution-comparison.md) | Synchronization rules and comparison logic. |
+| [Remote distribution inspection](docs/remote-inspection.md) | Remote fetching, reference isolation and cleanup. |
+| [Git transport policy](docs/git-transport.md) | Protocol restrictions, configuration and security boundaries. |
