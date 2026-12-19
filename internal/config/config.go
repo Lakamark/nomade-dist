@@ -48,8 +48,35 @@ type rawPackage struct {
 	Branch string `json:"branch"`
 }
 
-// Decode reads a package distribution configuration from a reader.
+// Decode reads and validates a package distribution configuration.
 func Decode(reader io.Reader) (*Config, error) {
+	document, err := readDocument(reader)
+	if err != nil {
+		return nil, err
+	}
+
+	raw, err := decodeDocument(document)
+	if err != nil {
+		return nil, err
+	}
+
+	return buildConfig(raw)
+}
+
+// Package returns the distribution package associated
+// with the given identifier.
+func (c *Config) Package(name string) (distribution.Package, error) {
+	pkg, ok := c.packages[name]
+	if !ok {
+		return distribution.Package{}, ErrPackageNotFound
+	}
+
+	return pkg, nil
+}
+
+// readDocument reads a configuration document while enforcing
+// the maximum supported size.
+func readDocument(reader io.Reader) ([]byte, error) {
 	document, err := io.ReadAll(
 		io.LimitReader(reader, maxConfigurationSize+1),
 	)
@@ -61,6 +88,12 @@ func Decode(reader io.Reader) (*Config, error) {
 		return nil, ErrConfigurationTooLarge
 	}
 
+	return document, nil
+}
+
+// decodeDocument decodes a single JSON configuration document
+// and validates its structure and property names.
+func decodeDocument(document []byte) (*rawConfig, error) {
 	var raw *rawConfig
 
 	decoder := json.NewDecoder(bytes.NewReader(document))
@@ -92,6 +125,12 @@ func Decode(reader io.Reader) (*Config, error) {
 		return nil, err
 	}
 
+	return raw, nil
+}
+
+// buildConfig validates package definitions and ensures that
+// each distribution destination is unique.
+func buildConfig(raw *rawConfig) (*Config, error) {
 	if len(raw.Packages) == 0 {
 		return nil, ErrNoPackages
 	}
@@ -100,12 +139,8 @@ func Decode(reader io.Reader) (*Config, error) {
 	destinations := make(map[packageDestination]string, len(raw.Packages))
 
 	for _, name := range slices.Sorted(maps.Keys(raw.Packages)) {
-		if strings.TrimSpace(name) == "" {
-			return nil, ErrEmptyPackageName
-		}
-
-		if !packageNamePattern.MatchString(name) {
-			return nil, fmt.Errorf("%w: %q", ErrInvalidPackageName, name)
+		if err := validatePackageName(name); err != nil {
+			return nil, err
 		}
 
 		definition := raw.Packages[name]
@@ -142,13 +177,16 @@ func Decode(reader io.Reader) (*Config, error) {
 	}, nil
 }
 
-// Package returns the distribution package associated
-// with the given identifier.
-func (c *Config) Package(name string) (distribution.Package, error) {
-	pkg, ok := c.packages[name]
-	if !ok {
-		return distribution.Package{}, ErrPackageNotFound
+// validatePackageName validates a package identifier against
+// the supported lowercase kebab-case format.
+func validatePackageName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return ErrEmptyPackageName
 	}
 
-	return pkg, nil
+	if !packageNamePattern.MatchString(name) {
+		return fmt.Errorf("%w: %q", ErrInvalidPackageName, name)
+	}
+
+	return nil
 }
