@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -480,5 +481,351 @@ func TestRepositoryFetchBranchDoesNotConfigurePermanentRemote(t *testing.T) {
 
 	if remotes != "" {
 		t.Fatalf("expected no configured remotes, got %q", remotes)
+	}
+}
+
+func TestRepositoryFetchBranchRejectsEmptyRemote(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{
+			name:   "empty string",
+			remote: "",
+		},
+		{
+			name:   "spaces only",
+			remote: "   ",
+		},
+		{
+			name:   "tabs only",
+			remote: "\t\t",
+		},
+		{
+			name:   "mixed whitespace",
+			remote: " \t\n ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repository := newTestRepository(t)
+
+			commit, err := repository.FetchBranch(
+				context.Background(),
+				tt.remote,
+				"main",
+			)
+
+			if !errors.Is(err, ErrEmptyRemote) {
+				t.Fatalf("expected ErrEmptyRemote, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchRejectsEmptyBranch(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		branch string
+	}{
+		{
+			name:   "empty string",
+			branch: "",
+		},
+		{
+			name:   "spaces only",
+			branch: "   ",
+		},
+		{
+			name:   "tabs only",
+			branch: "\t\t",
+		},
+		{
+			name:   "mixed whitespace",
+			branch: " \t\n ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			remote := newTestRepository(t)
+			createTestCommit(t, remote, "Remote commit")
+
+			local := newTestRepository(t)
+
+			commit, err := local.FetchBranch(
+				context.Background(),
+				remote.directory,
+				tt.branch,
+			)
+
+			if !errors.Is(err, ErrEmptyBranch) {
+				t.Fatalf("expected ErrEmptyBranch, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchRejectsNullBytesInRemote(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{
+			name:   "leading null byte",
+			remote: "\x00repository",
+		},
+		{
+			name:   "embedded null byte",
+			remote: "remote\x00repository",
+		},
+		{
+			name:   "trailing null byte",
+			remote: "repository\x00",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repository := newTestRepository(t)
+
+			commit, err := repository.FetchBranch(
+				context.Background(),
+				tt.remote,
+				"main",
+			)
+
+			if !errors.Is(err, ErrInvalidRemote) {
+				t.Fatalf("expected ErrInvalidRemote, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchRejectsNullBytesInBranch(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		branch string
+	}{
+		{
+			name:   "leading null byte",
+			branch: "\x00main",
+		},
+		{
+			name:   "embedded null byte",
+			branch: "ma\x00in",
+		},
+		{
+			name:   "trailing null byte",
+			branch: "main\x00",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			remote := newTestRepository(t)
+			createTestCommit(t, remote, "Remote commit")
+
+			local := newTestRepository(t)
+
+			commit, err := local.FetchBranch(
+				context.Background(),
+				remote.directory,
+				tt.branch,
+			)
+
+			if !errors.Is(err, ErrInvalidBranch) {
+				t.Fatalf("expected ErrInvalidBranch, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchRejectsOptionLikeRemotes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{
+			name:   "single dash",
+			remote: "-",
+		},
+		{
+			name:   "double dash",
+			remote: "--",
+		},
+		{
+			name:   "short option",
+			remote: "-v",
+		},
+		{
+			name:   "long option",
+			remote: "--verbose",
+		},
+		{
+			name:   "leading dash",
+			remote: "-repository",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repository := newTestRepository(t)
+
+			commit, err := repository.FetchBranch(
+				context.Background(),
+				tt.remote,
+				"main",
+			)
+
+			if !errors.Is(err, ErrInvalidRemote) {
+				t.Fatalf("expected ErrInvalidRemote, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchRejectsInvalidBranchNames(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		branch string
+	}{
+		{"single dot", "."},
+		{"double dot", ".."},
+		{"parent traversal", "../main"},
+		{"embedded double dot", "release..core"},
+		{"leading slash", "/main"},
+		{"trailing slash", "main/"},
+		{"consecutive slashes", "release//core"},
+		{"space", "release core"},
+		{"colon", "main:other"},
+		{"asterisk", "release/*"},
+		{"question mark", "release?"},
+		{"opening bracket", "release[1]"},
+		{"backslash", "release\\core"},
+		{"tilde", "main~1"},
+		{"caret", "main^"},
+		{"reflog syntax", "main@{1}"},
+		{"hidden component", "feature/.hidden"},
+		{"lock suffix", "main.lock"},
+		{"trailing dot", "main."},
+		{"single dash", "-"},
+		{"double dash", "--"},
+		{"leading dash", "-main"},
+		{"option-like branch", "--verbose"},
+		{"full branch reference", "refs/heads/main"},
+		{"full tag reference", "refs/tags/v1.0.0"},
+		{"remote tracking reference", "refs/remotes/origin/main"},
+		{"custom reference", "refs/nomadrelay/fetch/example"},
+		{"nested full reference", "refs/heads/feature/example"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			repository := newTestRepository(t)
+
+			commit, err := repository.FetchBranch(
+				context.Background(),
+				repository.directory,
+				tt.branch,
+			)
+
+			if !errors.Is(err, ErrInvalidBranch) {
+				t.Fatalf("expected ErrInvalidBranch, got %v", err)
+			}
+
+			if commit != "" {
+				t.Fatalf("expected an empty commit, got %q", commit)
+			}
+		})
+	}
+}
+
+func TestRepositoryFetchBranchSupportsNestedBranchNames(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	remote := newTestRepository(t)
+	createTestCommit(t, remote, "Initial commit")
+
+	branch := "feature/distribution/core"
+
+	_, err := remote.Run(ctx, "switch", "-c", branch)
+	if err != nil {
+		t.Fatalf("unable to create nested branch: %v", err)
+	}
+
+	stageTestFile(t, remote, "README.md", "Nested branch content\n")
+	createTestCommit(t, remote, "Update nested branch")
+
+	expected, err := remote.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve nested branch: %v", err)
+	}
+
+	_, err = remote.Run(ctx, "switch", "main")
+	if err != nil {
+		t.Fatalf("unable to switch to main branch: %v", err)
+	}
+
+	local := newTestRepository(t)
+
+	actual, err := local.FetchBranch(
+		ctx,
+		remote.directory,
+		branch,
+	)
+	if err != nil {
+		t.Fatalf("unable to fetch nested branch: %v", err)
+	}
+
+	if actual != expected {
+		t.Fatalf("expected commit %q, got %q", expected, actual)
 	}
 }

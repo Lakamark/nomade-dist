@@ -15,4 +15,16 @@ var (
 	// ErrSubtreeCacheMismatch indicates that the cached commit tree
 	// does not match the requested source subtree.
 	ErrSubtreeCacheMismatch = errors.New("cached commit tree does not match source subtree")
+
+	// ErrEmptyRemote indicates that a remote is empty or whitespace-only.
+	ErrEmptyRemote = errors.New("git remote must not be empty")
+
+	// ErrEmptyBranch indicates that a branch is empty or whitespace-only.
+	ErrEmptyBranch = errors.New("git branch must not be empty")
+
+	// ErrInvalidRemote indicates that a Git remote is invalid.
+	ErrInvalidRemote = errors.New("invalid git remote")
+
+	// ErrInvalidBranch indicates that a Git branch name is invalid.
+	ErrInvalidBranch = errors.New("invalid git branch name")
 )

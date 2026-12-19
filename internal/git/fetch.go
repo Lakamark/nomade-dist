@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -16,6 +17,14 @@ func (r *Repository) FetchBranch(
 	branch string,
 ) (commit string, err error) {
 	var identifier [16]byte
+
+	if err := validateRemote(remote); err != nil {
+		return "", err
+	}
+
+	if err := r.validateBranchName(ctx, branch); err != nil {
+		return "", err
+	}
 
 	if _, err := rand.Read(identifier[:]); err != nil {
 		return "", fmt.Errorf("generate temporary reference: %w", err)
@@ -61,4 +70,49 @@ func (r *Repository) FetchBranch(
 	}
 
 	return r.ResolveCommit(ctx, reference)
+}
+
+// validateRemote rejects empty, null-containing and option-like remotes.
+func validateRemote(remote string) error {
+	if strings.TrimSpace(remote) == "" {
+		return ErrEmptyRemote
+	}
+
+	if strings.IndexByte(remote, 0) >= 0 ||
+		strings.HasPrefix(remote, "-") {
+		return ErrInvalidRemote
+	}
+
+	return nil
+}
+
+// validateBranchName validates a branch name using Git reference rules.
+func (r *Repository) validateBranchName(
+	ctx context.Context,
+	branch string,
+) error {
+	if strings.TrimSpace(branch) == "" {
+		return ErrEmptyBranch
+	}
+
+	if strings.IndexByte(branch, 0) >= 0 ||
+		strings.HasPrefix(branch, "-") ||
+		strings.HasPrefix(branch, "refs/") {
+		return ErrInvalidBranch
+	}
+
+	_, err := r.Run(
+		ctx,
+		"check-ref-format",
+		"refs/heads/"+branch,
+	)
+	if err == nil {
+		return nil
+	}
+
+	if hasExitCode(ctx, err, 1) {
+		return ErrInvalidBranch
+	}
+
+	return err
 }
