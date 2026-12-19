@@ -319,3 +319,37 @@ func TestInspectorInspectRemotePreservesExtractedCommitResolutionErrorWithGit(
 		t.Fatal("expected a non-zero Git exit code")
 	}
 }
+
+func TestInspectorInspectRemoteReturnsDivergedForDivergentGitHistories(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Core\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := local.Clone()
+
+	local.StageFile("README.md", "Local package changes\n")
+	local.CreateCommit("Update local package")
+
+	remote.StageFile("README.md", "Remote distribution changes\n")
+	remote.CreateCommit("Update remote distribution")
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, err := inspector.InspectRemote(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unexpected remote inspection error: %v", err)
+	}
+
+	if status != distribution.Diverged {
+		t.Fatalf("expected Diverged, got %s", status)
+	}
+}
