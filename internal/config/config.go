@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,8 +41,9 @@ type rawPackage struct {
 // Decode reads a package distribution configuration from a reader.
 func Decode(reader io.Reader) (*Config, error) {
 	var raw *rawConfig
+	var document bytes.Buffer
 
-	decoder := json.NewDecoder(reader)
+	decoder := json.NewDecoder(io.TeeReader(reader, &document))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&raw); err != nil {
@@ -64,6 +66,10 @@ func Decode(reader io.Reader) (*Config, error) {
 
 	if raw == nil {
 		return nil, ErrNullConfiguration
+	}
+
+	if err := validateJSONKeys(&document); err != nil {
+		return nil, err
 	}
 
 	if len(raw.Packages) == 0 {

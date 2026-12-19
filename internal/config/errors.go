@@ -29,3 +29,11 @@ var ErrEmptyPackageName = errors.New("package name must not be empty")
 // ErrInvalidPackageName indicates that a package identifier
 // does not follow the supported naming convention.
 var ErrInvalidPackageName = errors.New("invalid package name")
+
+// ErrDuplicateJSONKey indicates that a JSON object contains
+// multiple properties with the same key.
+var ErrDuplicateJSONKey = errors.New("duplicate JSON key")
+
+// ErrInvalidPropertyCase indicates that a JSON property
+// does not match its required casing.
+var ErrInvalidPropertyCase = errors.New("invalid JSON property casing")
