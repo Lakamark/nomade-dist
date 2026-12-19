@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
 )
@@ -16,6 +18,12 @@ import (
 type Config struct {
 	packages map[string]distribution.Package
 }
+
+// packageNamePattern matches lowercase package identifiers
+// with optional digits and hyphen-separated segments.
+var packageNamePattern = regexp.MustCompile(
+	`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`,
+)
 
 // rawConfig represents the JSON configuration structure.
 type rawConfig struct {
@@ -65,6 +73,14 @@ func Decode(reader io.Reader) (*Config, error) {
 	packages := make(map[string]distribution.Package, len(raw.Packages))
 
 	for _, name := range slices.Sorted(maps.Keys(raw.Packages)) {
+		if strings.TrimSpace(name) == "" {
+			return nil, ErrEmptyPackageName
+		}
+
+		if !packageNamePattern.MatchString(name) {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidPackageName, name)
+		}
+
 		definition := raw.Packages[name]
 
 		pkg, err := distribution.NewPackage(

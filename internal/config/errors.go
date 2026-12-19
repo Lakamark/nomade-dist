@@ -21,3 +21,11 @@ var ErrNoPackages = errors.New("configuration must define at least one package")
 // ErrNullConfiguration indicates that the configuration
 // document contains a JSON null value.
 var ErrNullConfiguration = errors.New("configuration must not be null")
+
+// ErrEmptyPackageName indicates that a package identifier
+// is empty or contains only whitespace.
+var ErrEmptyPackageName = errors.New("package name must not be empty")
+
+// ErrInvalidPackageName indicates that a package identifier
+// does not follow the supported naming convention.
+var ErrInvalidPackageName = errors.New("invalid package name")
