@@ -1,6 +1,9 @@
 package distribution
 
-import "strings"
+import (
+	"io/fs"
+	"strings"
+)
 
 // Package defines the source directory and remote distribution
 // destination of a monorepo package.
@@ -16,8 +19,8 @@ func NewPackage(
 	remote string,
 	branch string,
 ) (Package, error) {
-	if strings.TrimSpace(prefix) == "" {
-		return Package{}, ErrEmptyPackagePrefix
+	if err := validatePackagePrefix(prefix); err != nil {
+		return Package{}, err
 	}
 
 	if strings.TrimSpace(remote) == "" {
@@ -48,4 +51,43 @@ func (p Package) Remote() string {
 // Branch returns the target distribution branch.
 func (p Package) Branch() string {
 	return p.branch
+}
+
+// validatePackagePrefix validates a repository-relative
+// package directory using Git-style path separators.
+func validatePackagePrefix(prefix string) error {
+	trimmed := strings.TrimSpace(prefix)
+
+	if trimmed == "" {
+		return ErrEmptyPackagePrefix
+	}
+
+	if trimmed != prefix ||
+		prefix == "." ||
+		strings.Contains(prefix, `\`) ||
+		hasWindowsDrivePrefix(prefix) ||
+		!fs.ValidPath(prefix) {
+		return ErrInvalidPackagePrefix
+	}
+
+	for i := 0; i < len(prefix); i++ {
+		if prefix[i] < 0x20 || prefix[i] == 0x7F {
+			return ErrInvalidPackagePrefix
+		}
+	}
+
+	return nil
+}
+
+// hasWindowsDrivePrefix reports whether a path starts with
+// a Windows drive letter followed by a colon.
+func hasWindowsDrivePrefix(path string) bool {
+	if len(path) < 2 || path[1] != ':' {
+		return false
+	}
+
+	letter := path[0]
+
+	return (letter >= 'A' && letter <= 'Z') ||
+		(letter >= 'a' && letter <= 'z')
 }

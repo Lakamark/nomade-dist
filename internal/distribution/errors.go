@@ -21,3 +21,7 @@ var ErrEmptyPackageRemote = errors.New("package remote must not be empty")
 // ErrEmptyPackageBranch indicates that the package branch
 // is empty or contains only whitespace.
 var ErrEmptyPackageBranch = errors.New("package branch must not be empty")
+
+// ErrInvalidPackagePrefix indicates that the package prefix
+// is not a valid repository-relative directory path.
+var ErrInvalidPackagePrefix = errors.New("invalid package prefix")
