@@ -1,0 +1,92 @@
+// Package config loads and validates package distribution configurations.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+)
+
+// Config represents a package distribution configuration.
+type Config struct {
+	packages map[string]distribution.Package
+}
+
+// rawConfig represents the JSON configuration structure.
+type rawConfig struct {
+	Packages map[string]rawPackage `json:"packages"`
+}
+
+// rawPackage represents a package definition before validation.
+type rawPackage struct {
+	Prefix string `json:"prefix"`
+	Remote string `json:"remote"`
+	Branch string `json:"branch"`
+}
+
+// Decode reads a package distribution configuration from a reader.
+func Decode(reader io.Reader) (*Config, error) {
+	var raw *rawConfig
+
+	decoder := json.NewDecoder(reader)
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&raw); err != nil {
+		if err == io.EOF {
+			return nil, errors.Join(ErrEmptyConfiguration, err)
+		}
+
+		return nil, err
+	}
+
+	var trailing json.RawMessage
+
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, ErrMultipleJSONValues
+	}
+
+	if raw == nil {
+		return nil, ErrNullConfiguration
+	}
+
+	if len(raw.Packages) == 0 {
+		return nil, ErrNoPackages
+	}
+
+	packages := make(map[string]distribution.Package, len(raw.Packages))
+
+	for name, definition := range raw.Packages {
+		pkg, err := distribution.NewPackage(
+			definition.Prefix,
+			definition.Remote,
+			definition.Branch,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("package %q: %w", name, err)
+		}
+
+		packages[name] = pkg
+	}
+
+	return &Config{
+		packages: packages,
+	}, nil
+}
+
+// Package returns the distribution package associated
+// with the given identifier.
+func (c *Config) Package(name string) (distribution.Package, error) {
+	pkg, ok := c.packages[name]
+	if !ok {
+		return distribution.Package{}, ErrPackageNotFound
+	}
+
+	return pkg, nil
+}
