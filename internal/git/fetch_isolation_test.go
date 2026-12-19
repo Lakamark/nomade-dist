@@ -27,19 +27,7 @@ func TestRepositoryFetchBranchRemovesTemporaryReferenceAfterSuccess(t *testing.T
 		t.Fatalf("unable to fetch remote branch: %v", err)
 	}
 
-	references, err := local.Run(
-		ctx,
-		"for-each-ref",
-		"--format=%(refname)",
-		"refs/nomadrelay/fetch/",
-	)
-	if err != nil {
-		t.Fatalf("unable to list temporary references: %v", err)
-	}
-
-	if references != "" {
-		t.Fatalf("expected no temporary references, got %q", references)
-	}
+	assertNoTemporaryFetchReferences(t, local)
 }
 
 func TestRepositoryFetchBranchLeavesNoTemporaryReferencesAfterFailure(t *testing.T) {
@@ -66,19 +54,7 @@ func TestRepositoryFetchBranchLeavesNoTemporaryReferencesAfterFailure(t *testing
 		t.Fatalf("expected an empty commit, got %q", commit)
 	}
 
-	references, err := local.Run(
-		ctx,
-		"for-each-ref",
-		"--format=%(refname)",
-		"refs/nomadrelay/fetch/",
-	)
-	if err != nil {
-		t.Fatalf("unable to list temporary references: %v", err)
-	}
-
-	if references != "" {
-		t.Fatalf("expected no temporary references, got %q", references)
-	}
+	assertNoTemporaryFetchReferences(t, local)
 }
 
 func TestRepositoryFetchBranchPreservesUnrelatedTemporaryReferences(t *testing.T) {

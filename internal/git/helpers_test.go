@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -111,5 +112,28 @@ func assertTransportDenied(
 
 	if !strings.Contains(commandError.Error(), expected) {
 		t.Fatalf("expected %q, got %v", expected, err)
+	}
+}
+
+// assertNoTemporaryFetchReferences verifies that no temporary
+// fetch references remain in the repository.
+func assertNoTemporaryFetchReferences(
+	t testing.TB,
+	repository *Repository,
+) {
+	t.Helper()
+
+	references, err := repository.Run(
+		context.Background(),
+		"for-each-ref",
+		"--format=%(refname)",
+		"refs/nomadrelay/fetch/",
+	)
+	if err != nil {
+		t.Fatalf("unable to list temporary references: %v", err)
+	}
+
+	if references != "" {
+		t.Fatalf("expected no temporary references, got %q", references)
 	}
 }
