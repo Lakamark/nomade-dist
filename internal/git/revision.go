@@ -8,7 +8,7 @@ import (
 
 // Head returns the commit identifier currently referenced by HEAD.
 func (r *Repository) Head(ctx context.Context) (string, error) {
-	return r.Run(ctx, "rev-parse", "--verify", "HEAD^{commit}")
+	return r.ResolveCommit(ctx, "HEAD")
 }
 
 // IsShallow reports whether the repository has a shallow history.
@@ -37,4 +37,22 @@ func validateRevisions(revisions ...string) error {
 	}
 
 	return nil
+}
+
+// ResolveCommit resolves a Git revision to its full commit identifier.
+func (r *Repository) ResolveCommit(
+	ctx context.Context,
+	revision string,
+) (string, error) {
+	if err := validateRevisions(revision); err != nil {
+		return "", err
+	}
+
+	return r.Run(
+		ctx,
+		"rev-parse",
+		"--verify",
+		"--end-of-options",
+		revision+"^{commit}",
+	)
 }

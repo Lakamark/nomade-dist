@@ -25,13 +25,7 @@ func (r *Repository) SplitSubtreeCached(
 		return "", ErrShallowRepository
 	}
 
-	sourceCommit, err := r.Run(
-		ctx,
-		"rev-parse",
-		"--verify",
-		"--end-of-options",
-		revision+"^{commit}",
-	)
+	sourceCommit, err := r.ResolveCommit(ctx, revision)
 	if err != nil {
 		return "", err
 	}
@@ -46,8 +40,7 @@ func (r *Repository) SplitSubtreeCached(
 	}
 
 	if found {
-		err := r.validateSubtreeCache(ctx, sourceCommit, prefix, cached)
-		if err != nil {
+		if err := r.validateSubtreeCache(ctx, sourceCommit, prefix, cached); err != nil {
 			return "", err
 		}
 

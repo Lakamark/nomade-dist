@@ -45,13 +45,7 @@ func (r *Repository) readSubtreeCache(
 		return "", false, err
 	}
 
-	commit, err := r.Run(
-		ctx,
-		"rev-parse",
-		"--verify",
-		"--end-of-options",
-		reference+"^{commit}",
-	)
+	commit, err := r.ResolveCommit(ctx, reference)
 	if err != nil {
 		return "", false, err
 	}
@@ -71,13 +65,7 @@ func (r *Repository) writeSubtreeCache(
 ) error {
 	reference := subtreeCacheReference(revision, prefix)
 
-	resolved, err := r.Run(
-		ctx,
-		"rev-parse",
-		"--verify",
-		"--end-of-options",
-		commit+"^{commit}",
-	)
+	resolved, err := r.ResolveCommit(ctx, commit)
 	if err != nil {
 		return err
 	}
