@@ -193,6 +193,118 @@ An earlier warm-cache measurement took 579.11 ms.
 These results are specific to the measured environment and
 repository history. They do not constitute a performance guarantee.
 
+### Cold-cache optimization
+
+The cold-cache extraction workflow was optimized to avoid
+redundant repository checks and source commit resolution.
+
+Previously, `SplitSubtreeCached()` delegated extraction to
+`SplitSubtree()` after validating the repository and resolving
+the source revision.
+
+This repeated operations that had already completed successfully.
+
+Both methods now delegate the extraction itself to the private
+`splitResolvedSubtree()` method.
+
+The public methods retain their validation responsibilities.
+
+#### Git command reduction
+
+Git Trace2 events were collected during the cold-cache integration
+test to identify redundant top-level Git commands.
+
+| Operation | Before | After |
+|---|---:|---:|
+| Shallow repository checks | 2 | 1 |
+| Source commit resolutions during extraction | 2 | 1 |
+| Top-level extraction commands | 11 | 9 |
+| Total top-level commands including test setup and verification | 18 | 16 |
+
+The optimization eliminates two Git process launches per
+cold-cache extraction.
+
+This represents an 18.18% reduction in top-level Git commands
+during the measured extraction workflow.
+
+Commands executed internally by Git subtree are excluded from
+these counts.
+
+#### Benchmark methodology
+
+The baseline and optimized implementations were compiled into
+separate Go benchmark executables.
+
+Both implementations were tested using the same source revision
+and expected extraction result.
+
+| Parameter | Value |
+|---|---|
+| Baseline | `0f4d5c5` |
+| Optimized implementation | `e8ecd63` |
+| Source revision | `23500c85547c82608eb5fc249910dc666f7a168e` |
+| Expected extracted commit | `a0eb46cb21a8720ece1f2b50f3a50325d6b6832c` |
+| Package prefix | `packages/core` |
+| Repository history | 150 commits |
+| Measurements per implementation | 5 |
+| Benchmark iterations per measurement | 1 |
+
+Each measurement used a fresh temporary repository clone with
+an empty NomadRelay subtree cache.
+
+Execution order alternated between implementations to reduce
+ordering bias.
+
+Compilation, repository cloning and checkout were excluded from
+the benchmark duration.
+
+Operating system filesystem caches were not explicitly cleared.
+
+#### Individual measurements
+
+All durations are expressed in milliseconds.
+
+| Run | Baseline | Optimized |
+|---|---:|---:|
+| 1 | 16808.64 | 17342.26 |
+| 2 | 16920.16 | 17597.10 |
+| 3 | 16983.51 | 16340.45 |
+| 4 | 16696.78 | 16571.23 |
+| 5 | 16714.88 | 16262.73 |
+
+#### Results
+
+| Metric | Baseline | Optimized |
+|---|---:|---:|
+| Minimum | 16696.78 ms | 16262.73 ms |
+| Median | 16808.64 ms | 16571.23 ms |
+| Mean | 16824.79 ms | 16822.75 ms |
+| Maximum | 16983.51 ms | 17597.10 ms |
+
+The optimized implementation reduced the observed median
+duration by approximately 237.41 ms (1.41%).
+
+The observed mean duration decreased by approximately
+2.04 ms (0.012%).
+
+Given the small sample size and execution variability, these
+measurements do not establish a reproducible improvement in
+overall extraction duration.
+
+The reduction in Git process launches was independently verified
+through Trace2 instrumentation.
+
+#### Regression protection
+
+Integration tests verify that cold-cache extraction:
+
+- Checks the shallow repository state exactly once.
+- Resolves the input revision exactly once.
+- Avoids resolving the already resolved source commit again.
+
+Existing cache integrity checks, atomic writes and public method
+signatures remain unchanged.
+
 ### Running benchmarks
 
 Configure the following environment variables.
