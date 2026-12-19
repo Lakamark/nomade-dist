@@ -45,3 +45,42 @@ func BenchmarkRepositorySplitSubtree(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkRepositorySplitSubtreeCached(b *testing.B) {
+	directory := os.Getenv("NOMADRELAY_BENCH_REPOSITORY")
+	revision := os.Getenv("NOMADRELAY_BENCH_REVISION")
+	expected := os.Getenv("NOMADRELAY_BENCH_EXPECTED")
+
+	if directory == "" || revision == "" || expected == "" {
+		b.Skip("benchmark repository configuration is missing")
+	}
+
+	repository := NewRepository(directory)
+
+	for b.Loop() {
+		ctx, cancel := context.WithTimeout(
+			context.Background(),
+			2*time.Minute,
+		)
+
+		commit, err := repository.SplitSubtreeCached(
+			ctx,
+			revision,
+			"packages/core",
+		)
+
+		cancel()
+
+		if err != nil {
+			b.Fatalf("cached extraction failed: %v", err)
+		}
+
+		if commit != expected {
+			b.Fatalf(
+				"expected commit %q, got %q",
+				expected,
+				commit,
+			)
+		}
+	}
+}
