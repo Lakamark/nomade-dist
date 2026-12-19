@@ -25,13 +25,8 @@ func (i *Inspector) Inspect(
 	extractedCommit string,
 	distributionCommit string,
 ) (Status, error) {
-	shallow, err := i.repository.IsShallow(ctx)
-	if err != nil {
+	if err := i.assertCompleteHistory(ctx); err != nil {
 		return Unknown, err
-	}
-
-	if shallow {
-		return Unknown, ErrShallowRepository
 	}
 
 	extracted, err := i.repository.ResolveCommit(ctx, extractedCommit)
@@ -44,6 +39,16 @@ func (i *Inspector) Inspect(
 		return Unknown, err
 	}
 
+	return i.compareResolvedCommits(ctx, extracted, distribution)
+}
+
+// compareResolvedCommits determines the synchronization status
+// of two resolved commit identifiers.
+func (i *Inspector) compareResolvedCommits(
+	ctx context.Context,
+	extracted string,
+	distribution string,
+) (Status, error) {
 	// Identical commits require no additional Git operations.
 	if extracted == distribution {
 		return UpToDate, nil
@@ -86,4 +91,19 @@ func (i *Inspector) Inspect(
 	default:
 		return Diverged, nil
 	}
+}
+
+// assertCompleteHistory ensures that the repository has
+// sufficient history for distribution inspection.
+func (i *Inspector) assertCompleteHistory(ctx context.Context) error {
+	shallow, err := i.repository.IsShallow(ctx)
+	if err != nil {
+		return err
+	}
+
+	if shallow {
+		return ErrShallowRepository
+	}
+
+	return nil
 }
