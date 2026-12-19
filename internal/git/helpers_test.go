@@ -1,9 +1,6 @@
 package git
 
 import (
-	"context"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
@@ -39,18 +36,11 @@ func stageTestFile(
 ) {
 	t.Helper()
 
-	filename := filepath.Join(repository.directory, path)
-
-	if err := os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
-		t.Fatalf("unable to create test directory: %v", err)
-	}
-
-	if err := os.WriteFile(filename, []byte(contents), 0644); err != nil {
-		t.Fatalf("unable to write test file: %v", err)
-	}
-
-	_, err := repository.Run(context.Background(), "add", "--", path)
-	if err != nil {
-		t.Fatalf("unable to stage test file: %v", err)
-	}
+	testutil.StageFile(
+		t,
+		repository,
+		repository.directory,
+		path,
+		contents,
+	)
 }

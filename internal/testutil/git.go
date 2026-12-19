@@ -2,6 +2,8 @@ package testutil
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -43,5 +45,34 @@ func CreateCommit(
 	)
 	if err != nil {
 		t.Fatalf("unable to create commit: %v", err)
+	}
+}
+
+// StageFile creates and stages a file in a test repository.
+func StageFile(
+	t testing.TB,
+	repository GitRunner,
+	directory string,
+	path string,
+	contents string,
+) {
+	t.Helper()
+
+	filename := filepath.Join(directory, path)
+
+	if err := os.MkdirAll(filepath.Dir(filename), 0755); err != nil {
+		t.Fatalf("unable to create test directory: %v", err)
+	}
+
+	if err := os.WriteFile(filename, []byte(contents), 0644); err != nil {
+		t.Fatalf("unable to write test file: %v", err)
+	}
+
+	_, err := repository.Run(
+		context.Background(),
+		"add", "--", path,
+	)
+	if err != nil {
+		t.Fatalf("unable to stage test file: %v", err)
 	}
 }
