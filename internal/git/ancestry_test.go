@@ -244,3 +244,298 @@ func TestRepositoryIsAncestorRejectsEmptyRevisions(t *testing.T) {
 		})
 	}
 }
+
+func TestRepositoryMergeBaseReturnsCommonAncestor(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Common ancestor")
+
+	ancestor, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	createTestCommit(t, repository, "Main branch update")
+
+	left, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = repository.Run(ctx, "switch", "-c", "feature", ancestor)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	createTestCommit(t, repository, "Feature branch update")
+
+	right, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base, found, err := repository.MergeBase(ctx, left, right)
+	if err != nil {
+		t.Fatalf("unexpected merge-base error: %v", err)
+	}
+
+	if !found {
+		t.Fatal("expected a common ancestor")
+	}
+
+	if base != ancestor {
+		t.Fatalf("expected %s, got %s", ancestor, base)
+	}
+}
+
+func TestRepositoryMergeBaseReturnsNotFoundForUnrelatedHistories(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial history")
+
+	left, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = repository.Run(ctx, "switch", "--orphan", "independent")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	createTestCommit(t, repository, "Independent history")
+
+	right, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base, found, err := repository.MergeBase(ctx, left, right)
+	if err != nil {
+		t.Fatalf("unexpected merge-base error: %v", err)
+	}
+
+	if found {
+		t.Fatal("expected unrelated histories to have no common ancestor")
+	}
+
+	if base != "" {
+		t.Errorf("expected empty commit identifier, got %q", base)
+	}
+}
+
+func TestRepositoryMergeBaseReturnsSameCommitForIdenticalRevisions(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	commit, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base, found, err := repository.MergeBase(ctx, commit, commit)
+	if err != nil {
+		t.Fatalf("unexpected merge-base error: %v", err)
+	}
+
+	if !found {
+		t.Fatal("expected a common ancestor")
+	}
+
+	if base != commit {
+		t.Errorf("expected %s, got %s", commit, base)
+	}
+}
+
+func TestRepositoryMergeBaseReturnsAncestorForLinearHistory(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	ancestor, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	createTestCommit(t, repository, "Second commit")
+	createTestCommit(t, repository, "Third commit")
+
+	descendant, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name  string
+		left  string
+		right string
+	}{
+		{
+			name:  "ancestor first",
+			left:  ancestor,
+			right: descendant,
+		},
+		{
+			name:  "descendant first",
+			left:  descendant,
+			right: ancestor,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base, found, err := repository.MergeBase(
+				ctx,
+				tt.left,
+				tt.right,
+			)
+			if err != nil {
+				t.Fatalf("unexpected merge-base error: %v", err)
+			}
+
+			if !found {
+				t.Fatal("expected a common ancestor")
+			}
+
+			if base != ancestor {
+				t.Errorf("expected %s, got %s", ancestor, base)
+			}
+		})
+	}
+}
+
+func TestRepositoryMergeBaseRejectsUnknownRevisions(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	commit, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name  string
+		left  string
+		right string
+	}{
+		{
+			name:  "unknown left revision",
+			left:  "unknown-revision",
+			right: commit,
+		},
+		{
+			name:  "unknown right revision",
+			left:  commit,
+			right: "unknown-revision",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base, found, err := repository.MergeBase(
+				ctx,
+				tt.left,
+				tt.right,
+			)
+
+			if err == nil {
+				t.Fatal("expected a Git error")
+			}
+
+			if found {
+				t.Fatal("expected no common ancestor result")
+			}
+
+			if base != "" {
+				t.Errorf("expected empty commit, got %q", base)
+			}
+
+			var commandError *CommandError
+			if !errors.As(err, &commandError) {
+				t.Fatalf("expected CommandError, got %T", err)
+			}
+
+			var exitError *exec.ExitError
+			if !errors.As(err, &exitError) {
+				t.Fatalf("expected original Git exit error, got %T", err)
+			}
+
+			if exitError.ExitCode() == 1 {
+				t.Fatal("unexpected merge-base comparison exit code")
+			}
+		})
+	}
+}
+
+func TestRepositoryMergeBaseRejectsEmptyRevisions(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	tests := []struct {
+		name  string
+		left  string
+		right string
+	}{
+		{
+			name:  "empty left revision",
+			left:  "",
+			right: "HEAD",
+		},
+		{
+			name:  "empty right revision",
+			left:  "HEAD",
+			right: "",
+		},
+		{
+			name:  "whitespace left revision",
+			left:  " \t ",
+			right: "HEAD",
+		},
+		{
+			name:  "whitespace right revision",
+			left:  "HEAD",
+			right: " \t ",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base, found, err := repository.MergeBase(
+				ctx,
+				tt.left,
+				tt.right,
+			)
+
+			if !errors.Is(err, ErrEmptyRevision) {
+				t.Fatalf("expected ErrEmptyRevision, got %v", err)
+			}
+
+			if found {
+				t.Fatal("expected no common ancestor result")
+			}
+
+			if base != "" {
+				t.Errorf("expected empty commit, got %q", base)
+			}
+		})
+	}
+}

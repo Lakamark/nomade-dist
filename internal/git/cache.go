@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"os/exec"
 )
 
 const subtreeCacheNamespace = "refs/nomadrelay/cache/subtree/v1/"
@@ -39,11 +38,7 @@ func (r *Repository) readSubtreeCache(
 
 	_, err := r.Run(ctx, "show-ref", "--exists", reference)
 	if err != nil {
-		var exitError *exec.ExitError
-
-		if errors.As(err, &exitError) &&
-			exitError.ExitCode() == 2 &&
-			ctx.Err() == nil {
+		if hasExitCode(ctx, err, 2) {
 			return "", false, nil
 		}
 
