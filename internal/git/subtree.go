@@ -33,6 +33,18 @@ func (r *Repository) SplitSubtree(
 		return "", err
 	}
 
+	return r.splitResolvedSubtree(ctx, commit, prefix)
+}
+
+// splitResolvedSubtree extracts a subtree from a resolved commit.
+//
+// The caller must validate the arguments, reject shallow repositories
+// and resolve the source commit before calling this method.
+func (r *Repository) splitResolvedSubtree(
+	ctx context.Context,
+	commit string,
+	prefix string,
+) (string, error) {
 	return r.Run(
 		ctx,
 		"subtree",
