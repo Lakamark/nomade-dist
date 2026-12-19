@@ -15,12 +15,8 @@ func (r *Repository) SplitSubtree(
 	revision string,
 	prefix string,
 ) (string, error) {
-	if strings.TrimSpace(revision) == "" {
-		return "", ErrEmptyRevision
-	}
-
-	if strings.TrimSpace(prefix) == "" {
-		return "", ErrEmptyPrefix
+	if err := validateSubtreeArguments(revision, prefix); err != nil {
+		return "", err
 	}
 
 	shallow, err := r.IsShallow(ctx)
@@ -50,4 +46,18 @@ func (r *Repository) SplitSubtree(
 		"--prefix="+prefix,
 		commit,
 	)
+}
+
+// validateSubtreeArguments ensures that the revision and subtree
+// prefix are not empty or composed entirely of whitespace.
+func validateSubtreeArguments(revision string, prefix string) error {
+	if strings.TrimSpace(revision) == "" {
+		return ErrEmptyRevision
+	}
+
+	if strings.TrimSpace(prefix) == "" {
+		return ErrEmptyPrefix
+	}
+
+	return nil
 }

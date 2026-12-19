@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"strings"
 )
 
 // ResolveTree returns the tree identifier associated with a Git revision.
@@ -26,12 +25,8 @@ func (r *Repository) ResolveSubtree(
 	revision string,
 	prefix string,
 ) (string, error) {
-	if strings.TrimSpace(revision) == "" {
-		return "", ErrEmptyRevision
-	}
-
-	if strings.TrimSpace(prefix) == "" {
-		return "", ErrEmptyPrefix
+	if err := validateSubtreeArguments(revision, prefix); err != nil {
+		return "", err
 	}
 
 	object, err := r.Run(
