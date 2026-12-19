@@ -72,15 +72,28 @@ func (r *Repository) FetchBranch(
 	return r.ResolveCommit(ctx, reference)
 }
 
-// validateRemote rejects empty, null-containing and option-like remotes.
+// validateRemote rejects malformed remotes and unsupported URL schemes.
 func validateRemote(remote string) error {
-	if strings.TrimSpace(remote) == "" {
+	trimmed := strings.TrimSpace(remote)
+
+	if trimmed == "" {
 		return ErrEmptyRemote
 	}
 
-	if strings.IndexByte(remote, 0) >= 0 ||
-		strings.HasPrefix(remote, "-") {
+	if trimmed != remote || strings.HasPrefix(remote, "-") {
 		return ErrInvalidRemote
+	}
+
+	for i := 0; i < len(remote); i++ {
+		if remote[i] < 0x20 || remote[i] == 0x7F {
+			return ErrInvalidRemote
+		}
+	}
+
+	matches := remoteSchemePattern.FindStringSubmatch(remote)
+
+	if matches != nil && !supportsRemoteScheme(matches[1]) {
+		return ErrUnsupportedRemoteProtocol
 	}
 
 	return nil

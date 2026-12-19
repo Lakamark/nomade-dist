@@ -829,3 +829,132 @@ func TestRepositoryFetchBranchSupportsNestedBranchNames(t *testing.T) {
 		t.Fatalf("expected commit %q, got %q", expected, actual)
 	}
 }
+
+func TestValidateRemoteRejectsSurroundingWhitespace(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{"leading space", " repository"},
+		{"trailing space", "repository "},
+		{"leading tab", "\trepository"},
+		{"trailing tab", "repository\t"},
+		{"surrounding spaces", " repository "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateRemote(tt.remote)
+
+			if !errors.Is(err, ErrInvalidRemote) {
+				t.Fatalf("expected ErrInvalidRemote, got %v", err)
+			}
+		})
+	}
+}
+
+func TestValidateRemoteRejectsControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{"null byte", "repo\x00sitory"},
+		{"start of heading", "repo\x01sitory"},
+		{"horizontal tab", "repo\tsitory"},
+		{"line feed", "repo\nsitory"},
+		{"vertical tab", "repo\vsitory"},
+		{"form feed", "repo\fsitory"},
+		{"carriage return", "repo\rsitory"},
+		{"mixed line endings", "repo\r\nsitory"},
+		{"escape", "repo\x1bsitory"},
+		{"unit separator", "repo\x1fsitory"},
+		{"delete", "repo\x7fsitory"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateRemote(tt.remote)
+
+			if !errors.Is(err, ErrInvalidRemote) {
+				t.Fatalf("expected ErrInvalidRemote, got %v", err)
+			}
+		})
+	}
+}
+
+func TestValidateRemoteAcceptsValidRemotes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{"relative path", "../nomad-relay-core"},
+		{"current directory", "."},
+		{"Linux absolute path", "/home/user/repositories/core"},
+		{"Windows absolute path", `E:\Lab\nomad-relay-core`},
+		{"Windows forward slashes", "E:/Lab/nomad-relay-core"},
+		{"internal spaces", "My Repository"},
+		{"Windows path with spaces", `C:\My Projects\core`},
+		{"Linux path with spaces", "/home/user/My Projects/core"},
+		{"Unicode path", "/home/québec/dépôts/core"},
+		{"HTTPS URL", "https://github.com/Lakamark/nomad-relay-core.git"},
+		{"SSH URL", "ssh://git@github.com/Lakamark/nomad-relay-core.git"},
+		{"SCP-like URL", "git@github.com:Lakamark/nomad-relay-core.git"},
+		{"file URL", "file:///home/user/repositories/core"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := validateRemote(tt.remote); err != nil {
+				t.Fatalf(
+					"expected valid remote %q, got %v",
+					tt.remote,
+					err,
+				)
+			}
+		})
+	}
+}
+
+func TestValidateRemoteRejectsUnsupportedProtocols(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		remote string
+	}{
+		{"HTTP", "http://example.invalid/repository.git"},
+		{"Git", "git://example.invalid/repository.git"},
+		{"FTP", "ftp://example.invalid/repository.git"},
+		{"FTPS", "ftps://example.invalid/repository.git"},
+		{"unknown protocol", "custom://example.invalid/repository.git"},
+		{"uppercase HTTP", "HTTP://example.invalid/repository.git"},
+		{"mixed case HTTP", "HtTp://example.invalid/repository.git"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateRemote(tt.remote)
+
+			if !errors.Is(err, ErrUnsupportedRemoteProtocol) {
+				t.Fatalf(
+					"expected ErrUnsupportedRemoteProtocol, got %v",
+					err,
+				)
+			}
+		})
+	}
+}

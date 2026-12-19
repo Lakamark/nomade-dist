@@ -27,4 +27,7 @@ var (
 
 	// ErrInvalidBranch indicates that a Git branch name is invalid.
 	ErrInvalidBranch = errors.New("invalid git branch name")
+
+	// ErrUnsupportedRemoteProtocol indicates a disallowed Git transport.
+	ErrUnsupportedRemoteProtocol = errors.New("unsupported git remote protocol")
 )

@@ -1,0 +1,97 @@
+package git
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const (
+	gitAllowProtocolEnv    = "GIT_ALLOW_PROTOCOL"
+	gitProtocolFromUserEnv = "GIT_PROTOCOL_FROM_USER"
+)
+
+// remoteSchemePattern matches explicit URL schemes.
+var remoteSchemePattern = regexp.MustCompile(
+	`^([A-Za-z][A-Za-z0-9+.-]*)://`,
+)
+
+// transportProtocol defines a supported Git transport
+// and its default permission policy.
+type transportProtocol struct {
+	name          string
+	defaultPolicy string
+}
+
+// supportedProtocols defines supported transports
+// in deterministic order.
+var supportedProtocols = []transportProtocol{
+	{name: "https", defaultPolicy: "always"},
+	{name: "ssh", defaultPolicy: "always"},
+	{name: "file", defaultPolicy: "user"},
+}
+
+// resolvePolicy returns the effective Git configuration policy
+// for this transport, falling back to its default policy.
+func (p transportProtocol) resolvePolicy(
+	config map[string]string,
+) string {
+	key := "protocol." + p.name + ".allow"
+
+	if policy, exists := config[key]; exists {
+		return strings.ToLower(policy)
+	}
+
+	if policy, exists := config["protocol.allow"]; exists {
+		return strings.ToLower(policy)
+	}
+
+	return p.defaultPolicy
+}
+
+// supportsRemoteScheme reports whether a remote URL scheme
+// is supported by the distribution transport policy.
+func supportsRemoteScheme(scheme string) bool {
+	scheme = strings.ToLower(scheme)
+
+	for _, protocol := range supportedProtocols {
+		if protocol.name == scheme {
+			return true
+		}
+	}
+
+	return false
+}
+
+// allowedProtocols returns the intersection of supported transports,
+// inherited permissions and Git configuration policies.
+func allowedProtocols(
+	config map[string]string,
+	environment map[string]string,
+) string {
+	var inherited []string
+
+	if value, exists := environment[gitAllowProtocolEnv]; exists {
+		inherited = strings.Split(value, ":")
+	}
+
+	value, exists := environment[gitProtocolFromUserEnv]
+	fromUser := !exists || value == "1"
+
+	allowed := make([]string, 0, len(supportedProtocols))
+
+	for _, protocol := range supportedProtocols {
+		if inherited != nil &&
+			!slices.Contains(inherited, protocol.name) {
+			continue
+		}
+
+		policy := protocol.resolvePolicy(config)
+
+		if policy == "always" || (policy == "user" && fromUser) {
+			allowed = append(allowed, protocol.name)
+		}
+	}
+
+	return strings.Join(allowed, ":")
+}
