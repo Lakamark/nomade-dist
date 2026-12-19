@@ -28,13 +28,7 @@ func (r *Repository) SplitSubtree(
 		return "", ErrShallowRepository
 	}
 
-	commit, err := r.Run(
-		ctx,
-		"rev-parse",
-		"--verify",
-		"--end-of-options",
-		revision+"^{commit}",
-	)
+	commit, err := r.ResolveCommit(ctx, revision)
 	if err != nil {
 		return "", err
 	}
@@ -51,8 +45,8 @@ func (r *Repository) SplitSubtree(
 // validateSubtreeArguments ensures that the revision and subtree
 // prefix are not empty or composed entirely of whitespace.
 func validateSubtreeArguments(revision string, prefix string) error {
-	if strings.TrimSpace(revision) == "" {
-		return ErrEmptyRevision
+	if err := validateRevisions(revision); err != nil {
+		return err
 	}
 
 	if strings.TrimSpace(prefix) == "" {

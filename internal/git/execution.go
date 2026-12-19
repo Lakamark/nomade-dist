@@ -52,3 +52,16 @@ func wrapCommandError(ctx context.Context, err error) error {
 
 	return err
 }
+
+// hasExitCode reports whether a Git command failed with
+// the expected exit code without context cancellation.
+func hasExitCode(ctx context.Context, err error, code int) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+
+	var exitError *exec.ExitError
+
+	return errors.As(err, &exitError) &&
+		exitError.ExitCode() == code
+}
