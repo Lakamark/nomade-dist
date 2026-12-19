@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -472,5 +473,75 @@ func TestSubtreeCacheConcurrentIdenticalWritesSucceed(t *testing.T) {
 
 	if cached != commit {
 		t.Errorf("expected cached commit %q, got %q", commit, cached)
+	}
+}
+
+func TestSubtreeCacheRejectsMismatchedTree(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	stageTestFile(t, repository, "packages/core/README.md", "Core package")
+	createTestCommit(t, repository, "Add Core package")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve source revision: %v", err)
+	}
+
+	stageTestFile(t, repository, "README.md", "Incorrect distribution")
+	createTestCommit(t, repository, "Create incorrect distribution")
+
+	incorrect, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve incorrect commit: %v", err)
+	}
+
+	err = repository.validateSubtreeCache(
+		ctx,
+		revision,
+		"packages/core",
+		incorrect,
+	)
+
+	if !errors.Is(err, ErrSubtreeCacheMismatch) {
+		t.Fatalf("expected ErrSubtreeCacheMismatch, got %v", err)
+	}
+}
+
+func TestSubtreeCacheAcceptsMatchingTree(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	stageTestFile(t, repository, "packages/core/README.md", "Core package")
+	stageTestFile(t, repository, "README.md", "Monorepo documentation")
+
+	createTestCommit(t, repository, "Add Core package")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("unable to resolve source revision: %v", err)
+	}
+
+	extractedCommit, err := repository.SplitSubtree(
+		ctx,
+		revision,
+		"packages/core",
+	)
+	if err != nil {
+		t.Fatalf("unable to extract subtree: %v", err)
+	}
+
+	err = repository.validateSubtreeCache(
+		ctx,
+		revision,
+		"packages/core",
+		extractedCommit,
+	)
+	if err != nil {
+		t.Fatalf("expected matching subtree, got %v", err)
 	}
 }

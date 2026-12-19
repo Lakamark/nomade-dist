@@ -118,3 +118,28 @@ func (r *Repository) writeSubtreeCache(
 
 	return err
 }
+
+// validateSubtreeCache verifies that the cached commit tree
+// matches the source subtree at the specified revision.
+func (r *Repository) validateSubtreeCache(
+	ctx context.Context,
+	revision string,
+	prefix string,
+	commit string,
+) error {
+	expectedTree, err := r.ResolveSubtree(ctx, revision, prefix)
+	if err != nil {
+		return err
+	}
+
+	actualTree, err := r.ResolveTree(ctx, commit)
+	if err != nil {
+		return err
+	}
+
+	if actualTree != expectedTree {
+		return ErrSubtreeCacheMismatch
+	}
+
+	return nil
+}
