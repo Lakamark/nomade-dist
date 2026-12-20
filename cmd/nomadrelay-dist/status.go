@@ -15,7 +15,7 @@ import (
 const configurationFile = "nomadrelay-dist.json"
 
 // runStatus executes the distribution status command.
-func runStatus(
+func (ui display) runStatus(
 	ctx context.Context,
 	directory string,
 	packageName string,
@@ -27,7 +27,6 @@ func runStatus(
 		return code
 	}
 
-	ui := detectDisplay(stdout, stderr, opts)
 	start := time.Now()
 	if ui.rich {
 		fmt.Fprintln(stderr, "NomadRelay Dist")

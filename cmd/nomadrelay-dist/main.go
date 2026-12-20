@@ -66,7 +66,8 @@ func run(
 			return exitSuccess
 		}
 		if name, opts, ok := parseStatus(args[1:]); ok {
-			return runStatus(ctx, directory, name, stdout, stderr, opts)
+			ui := detectDisplay(stdout, stderr, opts)
+			return ui.runStatus(ctx, directory, name, stdout, stderr, opts)
 		}
 	}
 

@@ -93,6 +93,14 @@ type report struct {
 	Behind  int    `json:"behind"`
 }
 
+func (d display) paint(text, color string) string {
+	if d.color {
+		return "\033[" + color + "m" + text + "\033[0m"
+	}
+
+	return text
+}
+
 func (d display) label(status distribution.Status) string {
 	symbol, color := "?", "37"
 	switch status {
@@ -108,12 +116,7 @@ func (d display) label(status distribution.Status) string {
 		symbol, color = "!", "31"
 	}
 
-	label := symbol + " " + status.String()
-	if d.color {
-		return "\033[" + color + "m" + label + "\033[0m"
-	}
-
-	return label
+	return d.paint(symbol+" "+status.String(), color)
 }
 
 func (d display) render(w io.Writer, opts options, result report, status distribution.Status, elapsed time.Duration) error {
@@ -149,7 +152,7 @@ func (d display) startStep(ctx context.Context, w io.Writer, title string) func(
 
 	stop := make(chan struct{})
 	done := make(chan struct{})
-	fmt.Fprintf(w, "  · %s", title)
+	fmt.Fprintf(w, "  %s %s", d.paint("·", "36"), title)
 	go func() {
 		defer close(done)
 		ticker := time.NewTicker(100 * time.Millisecond)
@@ -162,7 +165,8 @@ func (d display) startStep(ctx context.Context, w io.Writer, title string) func(
 			case <-stop:
 				return
 			case <-ticker.C:
-				fmt.Fprintf(w, "\r  %c %s", frames[i%len(frames)], title)
+				frame := string(frames[i%len(frames)])
+				fmt.Fprintf(w, "\r  %s %s", d.paint(frame, "36"), title)
 			}
 		}
 	}()
@@ -170,9 +174,9 @@ func (d display) startStep(ctx context.Context, w io.Writer, title string) func(
 	return func(completed string, err error) {
 		close(stop)
 		<-done
-		icon := "✓"
+		icon := d.paint("✓", "32")
 		if err != nil {
-			icon, completed = "✗", title
+			icon, completed = d.paint("✗", "31"), title
 		}
 		fmt.Fprintf(w, "\r  %s %-*s\n", icon, len(title), completed)
 	}

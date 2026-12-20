@@ -146,3 +146,39 @@ func TestStatusJSONReportsColdAndWarmCache(t *testing.T) {
 		t.Fatalf("unexpected verbose result: %d %q %q", code, out, diag)
 	}
 }
+
+func TestInteractiveStatusWorkflow(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+	f.commitPackage("Initial", "Add core")
+	f.writeConfiguration()
+	ui := display{rich: true}
+	var out, diag bytes.Buffer
+	runCore := func() int {
+		out.Reset()
+		diag.Reset()
+		return ui.runStatus(context.Background(), f.directory, "core", &out, &diag, options{})
+	}
+
+	if code := runCore(); code != exitFailure || out.Len() != 0 ||
+		!strings.Contains(diag.String(), "✗ Inspecting distribution") ||
+		!strings.Contains(diag.String(), `inspect package "core"`) {
+		t.Fatalf("unexpected failure report: %d %q %q", code, out.String(), diag.String())
+	}
+
+	f.createDistribution(f.extractPackage())
+	if code := runCore(); code != exitSuccess {
+		t.Fatalf("unexpected exit %d: %q", code, diag.String())
+	}
+	for _, want := range []string{"✓ Package extracted from cache", "✓ Distribution inspected", "✓ Commits counted"} {
+		if !strings.Contains(diag.String(), want) {
+			t.Errorf("missing %q from %q", want, diag.String())
+		}
+	}
+	for _, want := range []string{"core  ✓ up to date", "ahead 0", "behind 0", "Completed in"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q from %q", want, out.String())
+		}
+	}
+}
