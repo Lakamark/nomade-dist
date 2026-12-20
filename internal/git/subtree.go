@@ -67,3 +67,13 @@ func validateSubtreeArguments(revision string, prefix string) error {
 
 	return nil
 }
+
+// CheckSubtree asks Git to locate and run the installed subtree helper.
+// The helper prints usage and normally exits with 129 for -h.
+func (r *Repository) CheckSubtree(ctx context.Context) error {
+	_, err := r.Run(ctx, "subtree", "-h")
+	if err != nil && hasExitCode(ctx, err, 129) {
+		return nil
+	}
+	return err
+}

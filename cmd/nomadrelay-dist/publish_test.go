@@ -7,11 +7,13 @@ import (
 	"testing"
 )
 
-func TestPublishRequiresExplicitSimulation(t *testing.T) {
+func TestPublishRequiresExplicitConsent(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
 		{"publish", "core"},
+		{"publish", "core", "--yes", "--dry-run"},
+		{"status", "core", "--yes"},
 		{"publish", "--dry-run"},
 		{"publish", "core", "--dry-run", "--dry-run"},
 		{"publish", "--dry-run", "--force", "core"},
@@ -24,7 +26,7 @@ func TestPublishRequiresExplicitSimulation(t *testing.T) {
 		}
 	}
 	code, out, diag := runCLI(t.TempDir(), "publish", "--help")
-	if code != 0 || !strings.Contains(out, "publish --dry-run") || diag != "" {
+	if code != 0 || !strings.Contains(out, "--dry-run") || diag != "" {
 		t.Fatalf("unexpected help: %d %q %q", code, out, diag)
 	}
 }
@@ -108,5 +110,70 @@ func TestPrepareRollsBackOnMetadataConflict(t *testing.T) {
 	refs, err := f.repository.Run(ctx, "for-each-ref", preparedCore)
 	if err != nil || refs != "" {
 		t.Fatalf("partial preparation: %q %v", refs, err)
+	}
+}
+
+func TestPublishVerifiesLocalRemoteBeforeCleanup(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+	f.commitPackage("First", "Initial")
+	first := f.extractPackage()
+	f.createDistribution(first)
+	f.commitPackage("Second", "Update")
+	want := f.extractPackage()
+	f.writeConfiguration()
+	ctx := context.Background()
+	runGit := func(args ...string) string {
+		t.Helper()
+		value, err := f.repository.Run(ctx, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	head := runGit("rev-parse", "HEAD")
+	before := runGit("status", "--porcelain")
+	if code, _, diag := runCLI(f.directory, "prepare", "core"); code != 0 {
+		t.Fatal(diag)
+	}
+	if code, _, _ := runCLI(f.directory, "publish", "core"); code != 2 {
+		t.Fatal("expected noninteractive refusal")
+	}
+	if runGit("--git-dir=../distribution.git", "rev-parse", "main") != first {
+		t.Fatal("remote changed before consent")
+	}
+
+	code, out, diag := runCLI(f.directory, "publish", "--yes", "core", "--json")
+	var result report
+	if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil ||
+		!result.Pushed || result.Status != "published" || result.Local != want || result.Target != want {
+		t.Fatalf("unexpected publication: %d %q %q", code, out, diag)
+	}
+	if runGit("--git-dir=../distribution.git", "rev-parse", "main") != want ||
+		runGit("for-each-ref", "refs/nomadrelay/prepared/", "refs/nomadrelay/preparation-meta/", "refs/nomadrelay/fetch/") != "" ||
+		runGit("rev-parse", "HEAD") != head || runGit("status", "--porcelain") != before {
+		t.Fatal("unexpected checkout, remote tip or leftover references")
+	}
+}
+
+func TestPublishRefusesChangedRemoteAndKeepsPreparation(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+	f.commitPackage("Initial", "Initial")
+	f.createDistribution(f.extractPackage())
+	f.commitPackage("Local", "Local update")
+	f.writeConfiguration()
+	if code, _, diag := runCLI(f.directory, "prepare", "core"); code != 0 {
+		t.Fatal(diag)
+	}
+	f.commitDistribution("Remote", "Independent update")
+	code, out, diag := runCLI(f.directory, "publish", "core", "--yes")
+	if code != 1 || out != "" || !strings.Contains(diag, "remote branch changed") {
+		t.Fatalf("unexpected result: %d %q %q", code, out, diag)
+	}
+	if _, err := f.repository.ResolveCommit(context.Background(), preparedCore); err != nil {
+		t.Fatal(err)
 	}
 }

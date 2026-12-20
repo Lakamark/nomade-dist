@@ -88,12 +88,12 @@ func (ui display) runPackage(
 		Commit: extractedCommit,
 	}
 	var expected string
-	if opts.dryRun {
+	if opts.publish {
 		finish = ui.startStep(ctx, stderr, "Checking preparation")
 		expected, err = repository.PreparedTarget(ctx, snapshot)
 		finish("Preparation checked", err)
 		if err != nil {
-			return reportDryRunFailure(err, stderr)
+			return reportPublishFailure(err, stderr)
 		}
 	}
 
@@ -146,22 +146,44 @@ func (ui display) runPackage(
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
 		return code
 	}
-	if opts.dryRun {
+	if opts.publish {
 		if target != expected {
-			return reportDryRunFailure(fmt.Errorf("remote branch changed since preparation"), stderr)
+			return reportPublishFailure(fmt.Errorf("remote branch changed since preparation"), stderr)
 		}
 		if status != distribution.UpdateAvailable {
-			return reportDryRunFailure(fmt.Errorf("cannot publish: %s", status), stderr)
+			return reportPublishFailure(fmt.Errorf("cannot publish: %s", status), stderr)
 		}
 		current, err := repository.PreparedTarget(ctx, snapshot)
 		if err != nil {
-			return reportDryRunFailure(err, stderr)
+			return reportPublishFailure(err, stderr)
 		}
 		if current != expected {
-			return reportDryRunFailure(fmt.Errorf("preparation changed during inspection"), stderr)
+			return reportPublishFailure(fmt.Errorf("preparation changed during inspection"), stderr)
 		}
-		result.DryRun = true
-		result.Ref = "refs/nomadrelay/prepared/" + packageName
+		if opts.dryRun {
+			result.DryRun = true
+			result.Ref = "refs/nomadrelay/prepared/" + packageName
+		} else {
+			if !opts.yes {
+				if err := confirmPush(ctx, stderr, snapshot, target); err != nil {
+					return reportPublishFailure(err, stderr)
+				}
+			}
+			// A user may leave the confirmation prompt open while editing
+			// the configuration or committing a new source revision.
+			if err := recheckSource(ctx, repository, path, snapshot); err != nil {
+				return reportPublishFailure(err, stderr)
+			}
+			finish = ui.startStep(ctx, stderr, "Publishing and verifying")
+			err := repository.PublishPrepared(ctx, snapshot, target)
+			finish("Published and verified", err)
+			if err != nil {
+				return reportPublishFailure(err, stderr)
+			}
+			result.Pushed = true
+			result.Target = extractedCommit
+			result.Ahead, result.Behind = 0, 0
+		}
 	}
 	if opts.prepare {
 		create, err := status.ShouldPrepare()
@@ -184,7 +206,7 @@ func (ui display) runPackage(
 	}
 	if opts.verbose {
 		fmt.Fprintf(stderr, "local=%s remote=%s cache_hit=%t ahead=%d behind=%d\n",
-			extractedCommit, target, cached, result.Ahead, result.Behind)
+			extractedCommit, result.Target, cached, result.Ahead, result.Behind)
 	}
 	if err := ui.render(stdout, opts, result, status, time.Since(start)); err != nil {
 		fmt.Fprintf(stderr, "write status: %v\n", err)
@@ -194,11 +216,33 @@ func (ui display) runPackage(
 	return exitSuccess
 }
 
-// reportDryRunFailure keeps interruption diagnostics consistent with status.
-func reportDryRunFailure(err error, stderr io.Writer) int {
+// reportPublishFailure keeps interruption diagnostics consistent with status.
+func reportPublishFailure(err error, stderr io.Writer) int {
 	if code, handled := reportContextError(err, stderr); handled {
 		return code
 	}
-	fmt.Fprintf(stderr, "publish dry run: %v\n", err)
+	fmt.Fprintf(stderr, "publish: %v\n", err)
 	return exitFailure
+}
+
+func recheckSource(ctx context.Context, repo *git.Repository, path string, p git.Preparation) error {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	pkg, err := cfg.Package(p.Name)
+	if err != nil {
+		return err
+	}
+	if pkg.Remote() != p.Remote || pkg.Branch() != p.Branch || pkg.Prefix() != p.Prefix {
+		return fmt.Errorf("configuration changed during inspection")
+	}
+	id, err := repo.SplitSubtreeCached(ctx, "HEAD", p.Prefix)
+	if err != nil {
+		return err
+	}
+	if id != p.Commit {
+		return fmt.Errorf("source changed during inspection")
+	}
+	return nil
 }

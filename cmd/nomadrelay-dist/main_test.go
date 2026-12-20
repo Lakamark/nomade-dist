@@ -69,7 +69,7 @@ func TestRunDisplaysHelp(t *testing.T) {
 				t.Errorf("expected exit code 0, got %d", exitCode)
 			}
 
-			const expected = "Usage: nomadrelay-dist <command> <package>\n"
+			const expected = helpMessage + "\n"
 
 			if stdout != expected {
 				t.Errorf("expected stdout %q, got %q", expected, stdout)

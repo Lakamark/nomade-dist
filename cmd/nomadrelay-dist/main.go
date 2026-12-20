@@ -16,6 +16,17 @@ const (
 	usageMessage     = "Usage: nomadrelay-dist <command> <package>"
 )
 
+const helpMessage = usageMessage + `
+
+  list                     List packages and local preparations
+  status <package> | --all Inspect one package or all packages
+  prepare <package>        Pin an eligible update locally
+  publish <package>        Confirm and push, or use --dry-run to simulate
+  discard <package>        Remove a local preparation
+  doctor                   Check the local environment
+
+Use <command> --help for options.`
+
 func main() {
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
@@ -55,31 +66,74 @@ func run(
 	stderr io.Writer,
 ) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, usageMessage)
+		fmt.Fprintln(stdout, helpMessage)
 
 		return exitSuccess
 	}
 
-	if len(args) > 0 && (args[0] == "status" || args[0] == "prepare" || args[0] == "publish" || args[0] == "discard") {
-		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-			command := args[0]
-			if command == "publish" {
-				command += " --dry-run"
+	if len(args) > 0 {
+		command := args[0]
+		if syntax, known := commandSyntax[command]; known {
+			if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+				fmt.Fprintf(stdout, "Usage: nomadrelay-dist %s [--plain | --json] [--no-color] [--verbose]\n", syntax)
+				return exitSuccess
 			}
-			fmt.Fprintf(stdout, "Usage: nomadrelay-dist %s [--plain | --json] [--no-color] [--verbose] <package>\n", command)
-			return exitSuccess
-		}
-		if name, opts, ok := parsePackageOptions(args[1:]); ok && opts.dryRun == (args[0] == "publish") {
-			opts.prepare = args[0] == "prepare"
-			ui := detectDisplay(stdout, stderr, opts)
-			if args[0] == "discard" {
-				return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
+			if name, opts, ok := parseCommand(command, args[1:]); ok {
+				ui := detectDisplay(stdout, stderr, opts)
+				switch {
+				case command == "discard":
+					return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
+				case command == "doctor":
+					return ui.doctor(ctx, directory, stdout, stderr, opts)
+				case command == "list" || opts.all:
+					return ui.inventory(ctx, directory, stdout, stderr, opts)
+				case opts.publish && !opts.dryRun && !opts.yes && !canPrompt(stderr):
+					fmt.Fprintln(stderr, "publish requires an interactive terminal or --yes")
+					return exitInvalidUsage
+				default:
+					return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
+				}
 			}
-			return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
 		}
 	}
 
 	fmt.Fprintln(stderr, usageMessage)
 
 	return exitInvalidUsage
+}
+
+var commandSyntax = map[string]string{
+	"list":    "list",
+	"status":  "status (<package> | --all)",
+	"prepare": "prepare <package>",
+	"publish": "publish <package> [--dry-run | --yes]",
+	"discard": "discard <package>",
+	"doctor":  "doctor",
+}
+
+func parseCommand(command string, args []string) (string, options, bool) {
+	var flags options
+	var rest []string
+	for _, arg := range args {
+		switch arg {
+		case "--all":
+			if command != "status" || flags.all {
+				return "", flags, false
+			}
+			flags.all = true
+		case "--yes":
+			if command != "publish" || flags.yes {
+				return "", flags, false
+			}
+			flags.yes = true
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	needsName := !flags.all && command != "list" && command != "doctor"
+	name, opts, ok := parseOptions(rest, needsName)
+	opts.publish = command == "publish"
+	opts.prepare = command == "prepare"
+	opts.all, opts.yes = flags.all, flags.yes
+	return name, opts, ok && (!opts.dryRun || (opts.publish && !opts.yes))
 }

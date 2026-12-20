@@ -15,10 +15,14 @@ import (
 )
 
 type options struct {
-	plain, verbose, json, noColor, prepare, dryRun bool
+	plain, verbose, json, noColor, prepare, dryRun, publish, yes, all bool
 }
 
 func parsePackageOptions(args []string) (string, options, bool) {
+	return parseOptions(args, true)
+}
+
+func parseOptions(args []string, needsName bool) (string, options, bool) {
 	var opts options
 	var name string
 	for _, arg := range args {
@@ -44,7 +48,7 @@ func parsePackageOptions(args []string) (string, options, bool) {
 		}
 	}
 
-	return name, opts, name != "" && !(opts.json && opts.plain)
+	return name, opts, (name != "") == needsName && !(opts.json && opts.plain)
 }
 
 type display struct {
@@ -97,6 +101,7 @@ type report struct {
 	Ahead   int    `json:"ahead"`
 	Behind  int    `json:"behind"`
 	DryRun  bool   `json:"dry_run,omitempty"`
+	Pushed  bool   `json:"published,omitempty"`
 	Ref     string `json:"prepared_ref,omitempty"`
 }
 
@@ -128,6 +133,9 @@ func (d display) label(status distribution.Status) string {
 
 func (d display) render(w io.Writer, opts options, result report, status distribution.Status, elapsed time.Duration) error {
 	result.Status = status.String()
+	if result.Pushed {
+		result.Status = "published"
+	}
 	if opts.json {
 		return json.NewEncoder(w).Encode(result)
 	}
@@ -146,7 +154,9 @@ func (d display) render(w io.Writer, opts options, result report, status distrib
 
 	var buf strings.Builder
 	label := d.label(status)
-	if result.DryRun {
+	if result.Pushed {
+		label = d.paint("✓ published and verified", "32")
+	} else if result.DryRun {
 		label = d.paint("✓ dry run: ready to publish (no push)", "36")
 	} else if result.Ref != "" {
 		label = d.paint("✓ prepared", "32")
