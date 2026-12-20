@@ -80,3 +80,29 @@ func TestRunStatusReportsUnknownPackage(t *testing.T) {
 		t.Fatalf("expected package name in error, got %q", stderr)
 	}
 }
+
+func TestRunStatusReportsUpdateAvailable(t *testing.T) {
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Version 1", "Initial package")
+	fixture.createDistribution(fixture.extractPackage())
+
+	fixture.commitPackage("Version 2", "Update package")
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI("status", "core")
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: update available\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
+	}
+}

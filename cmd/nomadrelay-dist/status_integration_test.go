@@ -82,3 +82,81 @@ func TestRunStatusReportsUpToDate(t *testing.T) {
 		t.Fatalf("expected stdout %q, got %q", expected, stdout)
 	}
 }
+
+func TestRunStatusReportsDistributionAhead(t *testing.T) {
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Version 1", "Initial package")
+	fixture.createDistribution(fixture.extractPackage())
+
+	fixture.commitDistribution("Version 2", "Update distribution")
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI("status", "core")
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: distribution ahead\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
+	}
+}
+
+func TestRunStatusReportsDiverged(t *testing.T) {
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Version 1", "Initial package")
+	fixture.createDistribution(fixture.extractPackage())
+
+	fixture.commitPackage("Local version", "Update local package")
+	fixture.commitDistribution("Remote version", "Update distribution")
+
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI("status", "core")
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: diverged histories\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
+	}
+}
+
+func TestRunStatusReportsUnrelated(t *testing.T) {
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Version 1", "Initial package")
+	fixture.createUnrelatedDistribution("Version 1")
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI("status", "core")
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: unrelated histories\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
+	}
+}

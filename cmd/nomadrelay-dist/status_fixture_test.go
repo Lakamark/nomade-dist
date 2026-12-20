@@ -119,3 +119,87 @@ func (f *statusFixture) writeConfiguration() {
 
 	writeConfigurationFile(f.t, input)
 }
+
+// commitDistribution creates and publishes a commit directly
+// in the isolated distribution repository.
+func (f *statusFixture) commitDistribution(content string, message string) {
+	f.t.Helper()
+
+	ctx := context.Background()
+
+	directory := filepath.Join(
+		filepath.Dir(f.directory),
+		"distribution-worktree",
+	)
+
+	_, err := f.repository.Run(
+		ctx,
+		"clone",
+		"../distribution.git",
+		directory,
+	)
+	if err != nil {
+		f.t.Fatalf("unable to clone distribution repository: %v", err)
+	}
+
+	repository := git.NewRepository(directory)
+
+	testutil.StageFile(
+		f.t,
+		repository,
+		directory,
+		"core.txt",
+		content,
+	)
+
+	testutil.CreateCommit(f.t, repository, message)
+
+	_, err = repository.Run(ctx, "push", "origin", "main")
+	if err != nil {
+		f.t.Fatalf("unable to push distribution commit: %v", err)
+	}
+}
+
+// createUnrelatedDistribution creates a distribution repository
+// with an independent commit history.
+func (f *statusFixture) createUnrelatedDistribution(content string) {
+	f.t.Helper()
+
+	directory := filepath.Join(
+		filepath.Dir(f.directory),
+		"distribution-source",
+	)
+
+	if err := os.Mkdir(directory, 0700); err != nil {
+		f.t.Fatalf("unable to create distribution directory: %v", err)
+	}
+
+	repository := git.NewRepository(directory)
+
+	testutil.InitRepository(f.t, repository)
+
+	testutil.StageFile(
+		f.t,
+		repository,
+		directory,
+		"core.txt",
+		content,
+	)
+
+	testutil.CreateCommit(
+		f.t,
+		repository,
+		"Initialize independent distribution",
+	)
+
+	_, err := repository.Run(
+		context.Background(),
+		"clone",
+		"--bare",
+		".",
+		"../distribution.git",
+	)
+	if err != nil {
+		f.t.Fatalf("unable to create unrelated distribution: %v", err)
+	}
+}
