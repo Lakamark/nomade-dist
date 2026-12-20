@@ -1,5 +1,10 @@
 # Publish a prepared distribution
 
+> [!WARNING]
+> Verify ownership or explicit authorization for both repositories and
+> permission to publish the extracted history to this branch. Check the
+> destination visibility before pushing. See the [repository safety notice](../DISCLAIMER.md).
+
 Publication updates one branch of one distribution repository.
 Use a trusted local checkout, Git configuration and transport.
 Review the package configuration and the prepared commit first.

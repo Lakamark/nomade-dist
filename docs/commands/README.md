@@ -158,6 +158,11 @@ See [Publication simulation](../publish-dry-run.md) for details.
 
 ## Publish a reviewed update
 
+> [!WARNING]
+> Verify ownership or explicit authorization for both repositories and
+> permission to publish the extracted history to this branch. Check the
+> destination visibility before pushing. See the [repository safety notice](../../DISCLAIMER.md).
+
 **This command writes to the distribution repository.** Check the
 package, destination and commit IDs before typing `yes`.
 

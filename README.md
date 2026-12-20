@@ -7,6 +7,15 @@ extracts committed history, compares the result with the destination and
 lets you review an update before pushing it. You can use it without
 NomadRelay, PHP or a package manager.
 
+> [!WARNING]
+> **NomadeDist can modify local Git references and publish history to remote branches.**
+> Before each operation, verify that you own each affected repository or have
+> explicit permission from its owner for that action. Check the destination,
+> branch, visibility and history before publishing. A working credential
+> alone does not establish authorization.
+>
+> Read the [repository safety notice](DISCLAIMER.md) and the [MIT License](LICENSE).
+
 ## First inspection
 
 [Build the CLI](docs/installation.md) and put it on your PATH.
