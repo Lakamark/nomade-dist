@@ -47,20 +47,38 @@ git show --stat refs/nomadrelay/prepared/core
 git for-each-ref --format="%(refname) %(objectname)" refs/nomadrelay/prepared/
 ```
 
-The command uses a create-only Git update with dereferencing disabled.
-Concurrent writers cannot replace an existing preparation. The reference
-is local to the Git repository, shared across linked worktrees and
-independent of the subtree cache. The checkout, index and remote branch
-remain unchanged. No publication command is included.
+A create-only Git transaction writes two local references together.
 
-The reference records only the extracted commit. Neither the destination
-nor the remote state is locked. Recheck both before any future publication.
-If interrupted during a write, inspect the reference before retrying.
+- `refs/nomadrelay/prepared/core` points to the extracted commit.
+- `refs/nomadrelay/preparation-meta/core` points to a versioned blob
+  containing the observed remote commit and a fingerprint of the package
+  name, prefix, configured remote string, branch and extracted commit.
 
-To intentionally discard a reviewed preparation, substitute its full
-object ID for the placeholder below. Git rejects deletion if the
-reference has changed to a different commit since review.
+The blob does not store the remote URL. The references are shared across
+linked worktrees. A conflict on either reference prevents creation of
+both. The checkout, index and remote branch remain unchanged.
+
+Use [publish --dry-run](publish-dry-run.md) to check the snapshot.
+After interruption inspect both references before retrying.
+
+### Discard a reviewed preparation
+
+Check both full object IDs with the following command.
 
 ```sh
-git update-ref --no-deref -d refs/nomadrelay/prepared/core REVIEWED_COMMIT_ID
+git for-each-ref --format="%(refname) %(objectname)" refs/nomadrelay/prepared/core refs/nomadrelay/preparation-meta/core
 ```
+
+To discard the pair intentionally, replace both placeholders with the
+reviewed IDs. The transaction fails if either value changed. This example
+works in PowerShell and Bash.
+
+```sh
+echo "delete refs/nomadrelay/prepared/core COMMIT_ID
+delete refs/nomadrelay/preparation-meta/core BLOB_ID" | git update-ref --no-deref --stdin
+```
+
+Preparations created before metadata support have only the first ref.
+After review, remove just that legacy reference with
+`git update-ref --no-deref -d refs/nomadrelay/prepared/core COMMIT_ID`
+and run `prepare` again.

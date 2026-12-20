@@ -127,7 +127,8 @@ for validation rules and examples of `Load` and `Decode`.
 
 ## Distribution status
 
-The CLI accepts `status <package>` and `prepare <package>`.
+The CLI accepts `status <package>`, `prepare <package>` and
+`publish --dry-run <package>`.
 The global help options `--help` and `-h`
 print the following line to standard output.
 
@@ -231,6 +232,23 @@ ahead, diverged or unrelated stops preparation with exit code 1.
 The five successful inspection results above apply to `status` only.
 See [Local preparation](docs/prepare-command.md) for exit codes,
 output formats and how to inspect or discard a preparation.
+
+## Simulate publication
+
+After preparing an update, check whether the same package can still
+advance the configured remote branch.
+
+```sh
+nomadrelay-dist publish core --dry-run
+nomadrelay-dist publish core --dry-run --json
+```
+
+The simulation checks the extracted commit, configuration fingerprint
+and current remote tip. It never pushes or consumes the preparation.
+It cannot establish write permission or predict server-side hook results.
+Running `publish` without `--dry-run` returns usage error 2.
+
+See [Publication simulation](docs/publish-dry-run.md) for details.
 
 ## Git behavior
 
@@ -374,6 +392,7 @@ GitHub Actions runs continuous integration on Windows and Ubuntu.
 
 | Document | Description |
 |---|---|
+| [Publication simulation](docs/publish-dry-run.md) | Snapshot checks, expected output and limitations. |
 | [Local preparation](docs/prepare-command.md) | Eligibility, create-only references and review. |
 | [Distribution status command](docs/status-command.md) | Usage, output, exit codes, interruption and troubleshooting. |
 | [Package configuration](docs/package-configuration.md) | JSON format, validation and loading examples. |
