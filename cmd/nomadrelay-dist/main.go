@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 )
 
 const (
@@ -16,13 +17,34 @@ const (
 )
 
 func main() {
-	os.Exit(run(
+	ctx, stop := signal.NotifyContext(
 		context.Background(),
+		os.Interrupt,
+	)
+
+	os.Exit(runWithSignals(
+		ctx,
+		stop,
 		".",
 		os.Args[1:],
 		os.Stdout,
 		os.Stderr,
 	))
+}
+
+// runWithSignals executes the CLI and releases signal resources
+// before returning the process exit code.
+func runWithSignals(
+	ctx context.Context,
+	stop context.CancelFunc,
+	directory string,
+	args []string,
+	stdout io.Writer,
+	stderr io.Writer,
+) int {
+	defer stop()
+
+	return run(ctx, directory, args, stdout, stderr)
 }
 
 func run(
