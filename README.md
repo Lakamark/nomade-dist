@@ -11,7 +11,7 @@ the executable on your PATH.
 nomadrelay-dist status core
 ```
 
-Example output when [NomadRelay Core](https://github.com/Lakamark/nomad-relay-core)
+Example plain output when [NomadRelay Core](https://github.com/Lakamark/nomad-relay-core)
 is synchronized with the committed contents of `packages/core`:
 
 ```text
@@ -138,9 +138,45 @@ For `status core`, the CLI extracts the history of `packages/core` at
 `HEAD`, fetches the configured distribution branch and compares the
 two commits using ancestry and Git tree contents.
 
+### Choose the output format
+
+In an interactive Windows or Linux terminal, the CLI shows progress,
+reports cache reuse and displays the two compared commits. For example:
+
+```text
+NomadRelay Dist
+  ✓ Configuration loaded
+  ✓ Package resolved
+  ✓ Package extracted from cache
+  ✓ Distribution inspected
+  ✓ Commits counted
+
+  core  ↑ update available
+
+  Source    packages/core
+  Repo      github.com/Lakamark/nomad-relay-core.git
+  Branch    main
+  Local     a0eb46c    ahead 2
+  Remote    56dc14f    behind 0
+
+  Completed in 1.02s
+```
+
+Redirecting either stream selects plain output by default. Use
+`--plain` for a single line or `--json` for structured results.
+Use `--no-color` or set `NO_COLOR` to disable colors. Add `--verbose`
+for commit IDs, cache reuse and counts on stderr.
+
+```sh
+nomadrelay-dist status --help
+nomadrelay-dist status core --plain
+nomadrelay-dist status core --json
+nomadrelay-dist status core --no-color --verbose
+```
+
 ### Reading the result
 
-| Example output | Meaning |
+| Plain output | Meaning |
 |---|---|
 | `core: up to date` | The commits are identical, or they share history and have identical trees. |
 | `core: update available` | The extracted package is ahead of the distribution and the trees differ. |

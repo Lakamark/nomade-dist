@@ -12,7 +12,7 @@ publishing changes.
 ## Usage
 
 ```sh
-nomadrelay-dist status <package>
+nomadrelay-dist status [--plain | --json] [--no-color] [--verbose] <package>
 ```
 
 The package argument must identify an entry in the configuration
@@ -24,7 +24,7 @@ Example:
 nomadrelay-dist status core
 ```
 
-Example output:
+Example plain output:
 
 ```text
 core: up to date
@@ -125,7 +125,7 @@ those changes must be included in the comparison.
 A successful inspection produces one of five synchronization
 statuses.
 
-| Status | CLI output |
+| Status | Plain output |
 |---|---|
 | `UpToDate` | `up to date` |
 | `UpdateAvailable` | `update available` |
@@ -194,7 +194,46 @@ for the complete comparison algorithm.
 
 ## Output and exit codes
 
-Successful inspections write a single line to standard output.
+### Interactive terminals
+
+On Windows and Linux, both stdout and stderr must be terminals to
+enable interactive output. If either stream is redirected, if `CI`
+is nonempty, or if `TERM=dumb`, output defaults to plain text.
+Other operating systems currently use plain text by default.
+
+Progress and diagnostics go to stderr. The spinner stops before the
+next step or error message. The final report goes to stdout and includes
+the source, branch, abbreviated commits, ahead and behind counts and
+elapsed time. A cache hit means the stored extraction passed validation.
+
+### Options
+
+Options can appear before or after the package identifier following
+`status`. Use `status --help` for the command syntax.
+
+| Option | Behavior |
+|---|---|
+| `--plain` | Force a single status line without animation or color. |
+| `--no-color` | Keep interactive progress and omit ANSI colors. |
+| `--verbose` | Add full commit IDs, cache hit and counts to stderr on success. |
+| `--json` | Write one JSON object on success without animation or color. |
+
+A nonempty `NO_COLOR` disables color. Windows consoles without virtual
+terminal processing also omit colors. Combining `--plain` and `--json`
+is a usage error.
+
+JSON contains `package`, `source`, `branch`, `status`, `local_commit`,
+`remote_commit`, `cache_hit`, `ahead` and `behind`. The optional `remote`
+label contains only the host and escaped path for HTTPS and SSH URLs.
+On failure, diagnostics remain on stderr.
+
+Detailed modes count commits unique to the extracted and fetched
+revisions with one local Git operation. No additional fetch is needed.
+Counts describe history, while status also considers tree equality.
+
+### Plain output
+
+Successful plain inspections write a single line to standard output.
 
 ```text
 <package>: <status>
@@ -226,7 +265,7 @@ inspection and is never printed as a successful result.
 ### Invalid arguments
 
 Missing package identifiers, unsupported commands and
-additional arguments produce usage information on standard
+unexpected arguments produce usage information on standard
 error.
 
 ```text
@@ -448,7 +487,6 @@ The following capabilities are outside its current scope.
 - Custom source revisions.
 - Inspection of uncommitted changes.
 - Inspection of all packages in a single invocation.
-- Machine-readable JSON output.
 - Status-dependent failure codes for CI enforcement.
 - Distribution preparation and publication.
 
