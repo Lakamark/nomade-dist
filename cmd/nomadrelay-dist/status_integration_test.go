@@ -3,34 +3,37 @@ package main
 import (
 	"strings"
 	"testing"
-
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
-	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
 )
 
 func TestRunStatusReportsRemoteInspectionFailure(t *testing.T) {
-	directory := t.TempDir()
-	t.Chdir(directory)
+	fixture := newStatusFixture(t)
 
-	repository := git.NewRepository(directory)
+	fixture.commitPackage("Core content", "Add core package")
+	fixture.writeConfiguration()
 
-	testutil.InitRepository(t, repository)
+	exitCode, stdout, stderr := runCLI("status", "core")
 
-	testutil.StageFile(
-		t,
-		repository,
-		directory,
-		"packages/core/core.txt",
-		"Core content",
-	)
+	if exitCode != 1 {
+		t.Fatalf("expected exit code 1, got %d", exitCode)
+	}
 
-	testutil.CreateCommit(t, repository, "Add core package")
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+
+	if !strings.Contains(stderr, `inspect package "core"`) {
+		t.Fatalf("expected remote inspection error, got %q", stderr)
+	}
+}
+
+func TestRunStatusReportsExtractionFailureOutsideGitRepository(t *testing.T) {
+	t.Chdir(t.TempDir())
 
 	const input = `{
 		"packages": {
 			"core": {
 				"prefix": "packages/core",
-				"remote": "./missing-repository.git",
+				"remote": "https://example.com/core.git",
 				"branch": "main"
 			}
 		}
@@ -48,7 +51,34 @@ func TestRunStatusReportsRemoteInspectionFailure(t *testing.T) {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
 
-	if !strings.Contains(stderr, `inspect package "core"`) {
-		t.Fatalf("expected remote inspection error, got %q", stderr)
+	if !strings.Contains(stderr, `extract package "core"`) {
+		t.Fatalf("expected package extraction error, got %q", stderr)
+	}
+}
+
+func TestRunStatusReportsUpToDate(t *testing.T) {
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Core content", "Add core package")
+
+	extractedCommit := fixture.extractPackage()
+
+	fixture.createDistribution(extractedCommit)
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI("status", "core")
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: up to date\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
 	}
 }
