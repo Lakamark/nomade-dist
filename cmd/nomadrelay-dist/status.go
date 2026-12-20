@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/config"
+	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomad-relay-dist/internal/git"
 )
 
 const configurationFile = "nomadrelay-dist.json"
@@ -22,14 +25,52 @@ func runStatus(
 		return exitFailure
 	}
 
-	_, err = configuration.Package(packageName)
+	pkg, err := configuration.Package(packageName)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %q\n", err, packageName)
 
 		return exitFailure
 	}
 
-	fmt.Fprintln(stderr, "status command is not implemented")
+	ctx := context.Background()
+	repository := git.NewRepository(".")
 
-	return exitFailure
+	extractedCommit, err := repository.SplitSubtreeCached(
+		ctx,
+		"HEAD",
+		pkg.Prefix(),
+	)
+	if err != nil {
+		fmt.Fprintf(
+			stderr,
+			"extract package %q: %v\n",
+			packageName,
+			err,
+		)
+
+		return exitFailure
+	}
+
+	inspector := distribution.NewInspector(repository)
+
+	status, err := inspector.InspectRemote(
+		ctx,
+		extractedCommit,
+		pkg.Remote(),
+		pkg.Branch(),
+	)
+	if err != nil {
+		fmt.Fprintf(
+			stderr,
+			"inspect package %q: %v\n",
+			packageName,
+			err,
+		)
+
+		return exitFailure
+	}
+
+	fmt.Fprintf(stdout, "%s: %s\n", packageName, status)
+
+	return exitSuccess
 }
