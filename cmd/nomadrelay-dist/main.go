@@ -11,6 +11,7 @@ const (
 	exitSuccess      = 0
 	exitFailure      = 1
 	exitInvalidUsage = 2
+	exitInterrupted  = 130
 	usageMessage     = "Usage: nomadrelay-dist <command> <package>"
 )
 
