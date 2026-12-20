@@ -1,0 +1,183 @@
+# Command reference
+
+| Command | Effect |
+|---|---|
+| `doctor` | Check the local environment. |
+| `list` | Show configured packages and preparation presence. |
+| `status <package>` or `status --all` | Fetch and compare. Local cache references may be created. |
+| `prepare <package>` | Check the destination and save an eligible update locally. |
+| `publish <package> --dry-run` | Recheck the preparation without pushing. |
+| `publish <package>` | Request confirmation and update the remote branch. |
+| `discard <package>` | Immediately remove a local preparation pair. |
+
+The examples use the [NomadRelay Core mapping](../../nomade-dist.example.json).
+Substitute your own package ID.
+
+## Local checks
+
+Use `nomade-dist --help` to list commands and append `--help` to
+a command for its options. Start with these local checks:
+
+```sh
+nomade-dist doctor
+nomade-dist list
+```
+
+`doctor` checks Git, subtree support, HEAD, repository history, package
+configuration and cache reference visibility. It does not test network
+access or remote permissions. `list` displays package identifiers, paths,
+branches and preparation presence in alphabetical order. A pair marked
+`yes` still needs validation before publication.
+
+## Distribution status
+
+```sh
+nomade-dist status core
+nomade-dist status --all
+nomade-dist status --all --json
+```
+
+`--all` inspects up to four packages concurrently against one source
+commit. Results are sorted by package name. A failed inspection returns
+exit code 1 and keeps the other results. Use `--json` for an array of
+records with `list`, `doctor` or `status --all`.
+
+For `status core`, the CLI extracts the history of `packages/core` at
+`HEAD`, fetches the configured distribution branch and compares the
+two commits using ancestry and Git tree contents.
+
+### Choose the output format
+
+In an interactive Windows or Linux terminal, the CLI shows progress,
+reports cache reuse and displays the two compared commits. For example:
+
+```text
+NomadeDist
+  ✓ Configuration loaded
+  ✓ Package resolved
+  ✓ Package extracted from cache
+  ✓ Distribution inspected
+  ✓ Commits counted
+
+  core  ↑ update available
+
+  Source    packages/core
+  Repo      github.com/Lakamark/nomad-relay-core.git
+  Branch    main
+  Local     a0eb46c    ahead 2
+  Remote    56dc14f    behind 0
+
+  Completed in 1.02s
+```
+
+Redirecting either stream selects plain output by default. Use
+`--plain` for a single line or `--json` for structured results.
+Use `--no-color` or set `NO_COLOR` to disable colors. Add `--verbose`
+for commit IDs, cache reuse and counts on stderr.
+
+```sh
+nomade-dist status --help
+nomade-dist status core --plain
+nomade-dist status core --json
+nomade-dist status core --no-color --verbose
+```
+
+### Reading the result
+
+| Plain output | Meaning |
+|---|---|
+| `core: up to date` | The commits are identical, or they share history and have identical trees. |
+| `core: update available` | The extracted package is ahead of the distribution and the trees differ. |
+| `core: distribution ahead` | The distribution is ahead of the extracted package and the trees differ. |
+| `core: diverged histories` | Both sides have commits since their common ancestor and the trees differ. |
+| `core: unrelated histories` | The commits have no common ancestor, even if their trees match. |
+
+**All five results return exit code 0.** In automation, check the output
+to determine whether the package is up to date. The exit code tells you
+whether inspection succeeded.
+
+### Output and exit codes
+
+| Code | Meaning | Output |
+|---|---|---|
+| `0` | Inspection succeeded or help was requested. | Status or usage on stdout. |
+| `1` | Configuration, lookup, extraction, inspection or cleanup failed, or a deadline expired. | Diagnostic on stderr. |
+| `2` | Missing, extra or unsupported arguments. | Usage on stderr. |
+| `130` | The command handled an interruption. | `interrupted` on stderr, plus any independent cleanup failure. |
+
+Use the compiled executable when checking exit codes. A command run
+through `go run` can report the exit code of the Go tool itself.
+
+### Interruption and cleanup
+
+Press Ctrl+C to request cancellation. The CLI passes cancellation to
+Git operations. If a fetch has started, the tool attempts to remove
+its temporary reference using an independent five-second timeout.
+
+An interrupted Git command normally reports only `interrupted`.
+If cleanup also fails, the CLI prints the additional diagnostic.
+A cleanup failure alone causes the inspection to fail.
+
+See [Distribution status command](../status-command.md) for the
+execution workflow, error examples and limitations.
+
+## Prepare a local distribution
+
+Run `nomade-dist prepare core` from the same configured monorepo.
+This checks the current remote branch and pins an eligible extracted
+commit at `refs/nomadrelay/prepared/core`. It never pushes, switches
+branches or replaces an existing preparation.
+
+```sh
+nomade-dist prepare core --plain
+git show --stat refs/nomadrelay/prepared/core
+```
+
+An up-to-date package needs no preparation. A distribution that is
+ahead, diverged or unrelated stops preparation with exit code 1.
+The five successful inspection results above apply to `status` only.
+See [Local preparation](../prepare-command.md) for exit codes,
+output formats and how to inspect or discard a preparation.
+
+## Simulate publication
+
+After preparing an update, check whether the same package can still
+advance the configured remote branch.
+
+```sh
+nomade-dist publish core --dry-run
+nomade-dist publish core --dry-run --json
+```
+
+The simulation checks the extracted commit, configuration fingerprint
+and current remote tip. It never pushes or consumes the preparation.
+It cannot establish write permission or predict server-side hook results.
+The simulation cannot be combined with `--yes`.
+
+See [Publication simulation](../publish-dry-run.md) for details.
+
+## Publish a reviewed update
+
+**This command writes to the distribution repository.** Check the
+package, destination and commit IDs before typing `yes`.
+
+```sh
+nomade-dist publish core
+```
+
+For unattended publication, `--yes` explicitly authorizes the push.
+The CLI checks ancestry, requires the exact prepared remote tip and
+verifies the new tip before deleting the local preparation.
+If interrupted, inspect both repositories before attempting recovery.
+
+See [Publication and recovery](../publish.md).
+
+## Discard a local preparation
+
+After reviewing the local preparation, run `nomade-dist discard core`
+to remove the prepared commit reference and its metadata together.
+This takes effect immediately. It does not require a configuration file,
+contact the distribution repository or change the checkout.
+
+See [Discard a reviewed preparation](../prepare-command.md#discard-a-reviewed-preparation)
+for failure cases and recovery.
