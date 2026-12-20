@@ -385,13 +385,13 @@ Git repositories.
 
 ## Scope
 
-Configuration loading defines and validates package distribution
-settings.
+The configuration package loads and validates package
+distribution settings.
 
-The current implementation does not perform the following
+The configuration package does not perform the following
 operations.
 
-- Configuration file discovery.
+- Automatic configuration file discovery.
 - Environment variable interpolation.
 - Repository existence verification.
 - Remote connectivity checks.
@@ -399,14 +399,19 @@ operations.
 - Distribution inspection.
 - Branch creation or publication.
 
-Configuration loading is currently available through the
-internal Go API.
+The `status` command loads `nomadrelay-dist.json` from the
+current working directory using `config.Load`.
 
-CLI integration is planned separately.
+The CLI then resolves the requested package and coordinates
+package extraction and remote distribution inspection.
+
+Run the command from the monorepo root. The CLI does not
+search parent directories for a configuration file.
 
 ## Related documentation
 
 - [Example configuration](../nomadrelay-dist.example.json)
+- [Distribution status command](status-command.md)
 - [Distribution comparison](distribution-comparison.md)
 - [Remote distribution inspection](remote-inspection.md)
 - [Git transport policy](git-transport.md)

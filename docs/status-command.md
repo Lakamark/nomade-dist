@@ -1,0 +1,461 @@
+# Distribution status command
+
+The `status` command determines whether a package extracted
+from a monorepo is synchronized with its distribution repository.
+
+It combines package configuration, cached subtree extraction
+and remote distribution inspection.
+
+The command reports the synchronization status without
+publishing changes.
+
+## Usage
+
+```sh
+nomadrelay-dist status <package>
+```
+
+The package argument must identify an entry in the configuration
+file located in the current working directory.
+
+Example:
+
+```sh
+nomadrelay-dist status core
+```
+
+Example output:
+
+```text
+core: up to date
+```
+
+## Requirements
+
+- Git available on the system PATH.
+- Git subtree support.
+- A local repository with complete history.
+- A valid `nomadrelay-dist.json` configuration file.
+- A source directory available in the current HEAD revision.
+- Access to the configured distribution repository and branch.
+
+Remote access remains subject to Git transport restrictions
+and authentication requirements.
+
+See [Git transport policy](git-transport.md).
+
+## Configuration
+
+The command loads `nomadrelay-dist.json` from the current
+working directory.
+
+Run the executable from the monorepo root.
+
+```json
+{
+  "packages": {
+    "core": {
+      "prefix": "packages/core",
+      "remote": "https://github.com/Lakamark/nomad-relay-core.git",
+      "branch": "main"
+    }
+  }
+}
+```
+
+The selected package provides the following properties.
+
+| Property | Purpose |
+|---|---|
+| `prefix` | Source directory to extract from the monorepo. |
+| `remote` | Distribution repository to inspect. |
+| `branch` | Remote distribution branch to fetch. |
+
+The entire configuration is validated before package lookup.
+
+Invalid configuration or an unknown package identifier prevents
+subsequent Git operations.
+
+See [Package configuration](package-configuration.md) for
+validation rules and the supported document format.
+
+## Execution workflow
+
+The command performs the following operations.
+
+1. Validate command-line arguments.
+2. Check whether execution has already been canceled.
+3. Load and validate the configuration.
+4. Resolve the requested package identifier.
+5. Extract the configured prefix from HEAD using the subtree cache.
+6. Fetch the configured distribution branch.
+7. Compare the extracted and distribution commits.
+8. Write the synchronization status to standard output.
+
+Execution stops when an operation fails.
+
+### Workflow diagram
+
+```mermaid
+flowchart TD
+    A[Validate arguments] --> B[Load configuration]
+    B --> C[Find package]
+    C --> D[Extract package from HEAD]
+    D --> E[Fetch distribution branch]
+    E --> F[Compare resolved commits]
+    F --> G[Print synchronization status]
+    G --> H[Exit with code 0]
+```
+
+Invalid arguments, execution failures and cancellation follow
+the exit code rules described below.
+
+## Source revision
+
+The command currently extracts the package from `HEAD`.
+
+Uncommitted working tree changes and staged changes are excluded
+from the extracted revision.
+
+Commit local package changes before running the command when
+those changes must be included in the comparison.
+
+## Synchronization statuses
+
+A successful inspection produces one of five synchronization
+statuses.
+
+| Status | CLI output |
+|---|---|
+| `UpToDate` | `up to date` |
+| `UpdateAvailable` | `update available` |
+| `DistributionAhead` | `distribution ahead` |
+| `Diverged` | `diverged histories` |
+| `Unrelated` | `unrelated histories` |
+
+### Up to date
+
+```text
+core: up to date
+```
+
+The extracted and distribution commits are identical, or they
+share history and reference identical Git trees.
+
+### Update available
+
+```text
+core: update available
+```
+
+The extracted package contains changes that are ahead of the
+distribution commit.
+
+The distribution commit is an ancestor of the extracted commit,
+and their trees differ.
+
+### Distribution ahead
+
+```text
+core: distribution ahead
+```
+
+The distribution contains changes that are ahead of the
+extracted package.
+
+The extracted commit is an ancestor of the distribution commit,
+and their trees differ.
+
+### Diverged histories
+
+```text
+core: diverged histories
+```
+
+Both histories share a common ancestor and have evolved
+independently.
+
+Their current trees differ.
+
+### Unrelated histories
+
+```text
+core: unrelated histories
+```
+
+The extracted package and distribution commits have no
+common ancestor.
+
+Independent histories remain unrelated even when their
+tracked contents are identical.
+
+See [Distribution comparison](distribution-comparison.md)
+for the complete comparison algorithm.
+
+## Output and exit codes
+
+Successful inspections write a single line to standard output.
+
+```text
+<package>: <status>
+```
+
+Diagnostics are written to standard error.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Inspection completed successfully. |
+| `1` | Configuration, extraction or inspection failure. |
+| `2` | Invalid command-line arguments. |
+| `130` | Execution interrupted by the user. |
+
+All five synchronization statuses return exit code `0`.
+
+An available update, a distribution ahead of the source,
+divergent histories and unrelated histories are valid
+inspection results.
+
+The exit code indicates whether the inspection completed
+successfully.
+
+The internal `Unknown` status represents an unsuccessful
+inspection and is never printed as a successful result.
+
+## Error handling
+
+### Invalid arguments
+
+Missing package identifiers, unsupported commands and
+additional arguments produce usage information on standard
+error.
+
+```text
+Usage: nomadrelay-dist <command> <package>
+```
+
+Exit code: `2`.
+
+### Missing or invalid configuration
+
+Configuration failures preserve the associated file path
+and underlying diagnostics.
+
+Examples include malformed JSON, invalid package definitions
+and duplicate distribution destinations.
+
+Exit code: `1`.
+
+### Unknown package
+
+```text
+package not found: "unknown"
+```
+
+Exit code: `1`.
+
+### Extraction failure
+
+Extraction failures include the requested package identifier
+and the underlying error.
+
+```text
+extract package "core": <error>
+```
+
+Possible causes include shallow repositories, invalid source
+revisions and missing package directories.
+
+Exit code: `1`.
+
+### Inspection failure
+
+Remote inspection failures include the requested package
+identifier and the underlying error.
+
+```text
+inspect package "core": <error>
+```
+
+Possible causes include unavailable repositories, missing
+remote branches, transport restrictions and authentication
+failures.
+
+Exit code: `1`.
+
+## Cancellation and interruption
+
+The CLI uses `signal.NotifyContext()` to handle operating
+system interrupt signals.
+
+Pressing `Ctrl+C` requests cancellation of the active operation.
+
+The execution context is propagated through package extraction,
+remote fetching and distribution inspection.
+
+A recognized interruption produces the following diagnostic.
+
+```text
+interrupted
+```
+
+Exit code: `130`.
+
+Signal resources are released before the executable exits.
+
+Context deadline expiration is handled separately and returns
+exit code `1`.
+
+The CLI currently provides no command-line option for configuring
+an execution deadline.
+
+### Cleanup failures
+
+Remote fetching uses isolated temporary Git references.
+
+Cleanup runs with an independent context and a bounded timeout,
+allowing it to continue after cancellation of the original
+operation.
+
+Cleanup failures are represented by `git.CleanupError`.
+
+When interruption and cleanup failure occur together, the CLI
+preserves the cleanup diagnostic alongside the interruption
+message.
+
+The interruption exit code remains `130`.
+
+A standalone cleanup failure is reported as an inspection
+failure.
+
+See [Remote distribution inspection](remote-inspection.md)
+for temporary reference management and cleanup behavior.
+
+## Extraction cache
+
+The command uses cached subtree extraction to avoid repeating
+previously validated extraction work.
+
+Cache entries are associated with resolved source commits
+and package prefixes.
+
+Running the command repeatedly against the same source
+revision can reuse an existing extraction result.
+
+Remote inspection still fetches the configured distribution
+branch to obtain its current commit.
+
+See [Subtree extraction cache](subtree-cache.md) for cache
+storage, validation and performance details.
+
+## Repository effects
+
+The command preserves the existing working tree and index
+during normal operation.
+
+It does not intentionally modify the following repository state.
+
+- Current branch.
+- Existing local branches.
+- Existing tags.
+- Existing `FETCH_HEAD` contents.
+- Permanent remote configuration.
+
+The command may create or retain the following Git objects
+and references.
+
+- Extracted package commits.
+- Persistent subtree cache references.
+- Fetched distribution objects.
+- Temporary fetch references during execution.
+
+Temporary references are removed after fetching when cleanup
+succeeds.
+
+Persistent extraction cache references may remain available
+after execution or interruption.
+
+## Building and running
+
+Build the executable from the NomadRelay Dist project root.
+
+```sh
+go build ./cmd/nomadrelay-dist
+```
+
+The generated executable is named `nomadrelay-dist` on Linux
+and `nomadrelay-dist.exe` on Windows.
+
+Place the executable on the system PATH or invoke it through
+its absolute path from the target monorepo.
+
+### Linux
+
+```sh
+nomadrelay-dist status core
+echo $?
+```
+
+### Windows PowerShell
+
+```powershell
+nomadrelay-dist.exe status core
+$LASTEXITCODE
+```
+
+## Testing
+
+CLI tests cover argument handling, configuration loading,
+package lookup and error reporting.
+
+Integration tests use isolated temporary Git repositories
+to reproduce all five synchronization statuses without
+contacting external Git hosting services.
+
+Each integration fixture receives an independent working
+directory, allowing tests to run concurrently without changing
+the process working directory.
+
+Additional tests cover context cancellation, deadline expiration,
+signal resource cleanup and joined Git errors.
+
+Run the CLI test suite.
+
+```sh
+go test -count=1 -shuffle=on -cover -timeout 180s ./cmd/nomadrelay-dist
+```
+
+Run the status command tests independently.
+
+```sh
+go test -count=1 -v -run '^TestRunStatus' ./cmd/nomadrelay-dist
+```
+
+Run context and signal handling tests.
+
+```sh
+go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomadrelay-dist
+```
+
+## Current limitations
+
+The command currently inspects one configured package per
+invocation.
+
+The following capabilities are outside its current scope.
+
+- Automatic configuration file discovery in parent directories.
+- Custom configuration file paths.
+- Custom source revisions.
+- Inspection of uncommitted changes.
+- Inspection of all packages in a single invocation.
+- Machine-readable JSON output.
+- Status-dependent failure codes for CI enforcement.
+- Distribution preparation and publication.
+
+## Related documentation
+
+- [Package configuration](package-configuration.md)
+- [Distribution comparison](distribution-comparison.md)
+- [Remote distribution inspection](remote-inspection.md)
+- [Git transport policy](git-transport.md)
+- [Subtree extraction cache](subtree-cache.md)
