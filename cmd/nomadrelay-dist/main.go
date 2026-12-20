@@ -8,6 +8,7 @@ import (
 
 const (
 	exitSuccess      = 0
+	exitFailure      = 1
 	exitInvalidUsage = 2
 	usageMessage     = "Usage: nomadrelay-dist <command> <package>"
 )
@@ -21,6 +22,10 @@ func run(args []string, stdout io.Writer, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usageMessage)
 
 		return exitSuccess
+	}
+
+	if len(args) == 2 && args[0] == "status" {
+		return runStatus(args[1], stdout, stderr)
 	}
 
 	fmt.Fprintln(stderr, usageMessage)
