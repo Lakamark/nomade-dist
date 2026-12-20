@@ -31,6 +31,7 @@ in the comparison. A successful inspection can still report divergence.
 | Map directories to destinations | [Configuration](docs/configuration.md) |
 | Inspect, prepare, simulate, publish or discard | [Command reference](docs/commands/README.md) |
 | Use another monorepo | [PHP](docs/examples/php.md), [TypeScript](docs/examples/typescript.md), [Go](docs/examples/go.md) |
+| Manage three languages with one JSON file | [Mixed monorepo example](docs/examples/mixed-monorepo.md) |
 | Resolve unexpected results | [Troubleshooting](docs/troubleshooting.md) |
 | Upgrade from NomadRelay Dist | [Migration](docs/migration.md) |
 | Understand Git operations and Go packages | [Architecture](docs/architecture/README.md) |

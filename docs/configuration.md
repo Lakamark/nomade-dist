@@ -34,3 +34,5 @@ Configuration validation alone cannot establish network access.
 
 See the [full JSON rules](package-configuration.md), [transport policy](git-transport.md)
 and [real NomadRelay configuration](../nomade-dist.example.json).
+
+See [PHP, TypeScript and Go in one monorepo](examples/mixed-monorepo.md) for a complete three-package configuration.

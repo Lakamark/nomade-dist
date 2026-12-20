@@ -26,3 +26,5 @@ The Git listing shows committed files with the source prefix.
 Distribution removes the `packages/logger/` prefix. If the result is
 `update available`, follow the [review workflow](../getting-started.md)
 using `logger` as the package ID.
+
+See [PHP, TypeScript and Go in one monorepo](mixed-monorepo.md) to manage all three packages with one configuration file.
