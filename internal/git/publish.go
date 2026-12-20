@@ -12,9 +12,6 @@ import (
 // PublishPrepared pushes one immutable fast-forward and verifies the result
 // before removing the exact prepared pair. It never retries an uncertain push.
 func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expected string) error {
-	if err := validateRemote(p.Remote); err != nil {
-		return err
-	}
 	if err := r.validateBranchName(ctx, p.Branch); err != nil {
 		return err
 	}
@@ -27,15 +24,10 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 	}
 	env = append(env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE="+os.DevNull)
 
-	// Require a literal destination. An alias or rewritten URL could point
-	// the push somewhere other than the destination reviewed by the user.
-	url, err := r.Run(ctx, "ls-remote", "--get-url", "--", p.Remote)
-	if err != nil {
+	if err := r.CheckPublishDestination(ctx, p.Remote); err != nil {
 		return err
 	}
-	if url != p.Remote || (!strings.ContainsAny(url, "/\\:") && url != ".") {
-		return fmt.Errorf("publish requires a literal URL or explicit repository path")
-	}
+	url := p.Remote
 	for _, id := range []string{expected, p.Commit} {
 		if resolved, err := r.ResolveCommit(ctx, id); err != nil {
 			return err
@@ -88,6 +80,22 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 	}
 	if err := pair("delete"); err != nil {
 		return fmt.Errorf("published and verified but local cleanup failed: %w", err)
+	}
+	return nil
+}
+
+// CheckPublishDestination rejects aliases and fetch URL rewrites so the
+// reviewed destination is the literal endpoint used for publication.
+func (r *Repository) CheckPublishDestination(ctx context.Context, remote string) error {
+	if err := validateRemote(remote); err != nil {
+		return err
+	}
+	url, err := r.Run(ctx, "ls-remote", "--get-url", "--", remote)
+	if err != nil {
+		return err
+	}
+	if url != remote || (!strings.ContainsAny(url, "/\\:") && url != ".") {
+		return fmt.Errorf("publish requires a literal URL or explicit repository path")
 	}
 	return nil
 }

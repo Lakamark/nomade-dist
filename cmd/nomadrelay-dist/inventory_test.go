@@ -69,3 +69,16 @@ func TestInventoryUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryRejectsInvalidFlags(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{
+		{"list", "--yes"}, {"list", "--json", "--plain"}, {"doctor", "--dry-run"},
+		{"publish", "core", "--yes", "--yes"}, {"discard", "core", "--yes"},
+	} {
+		if code, _, _ := runCLI(t.TempDir(), args...); code != 2 {
+			t.Fatalf("expected usage error for %q", args)
+		}
+	}
+}

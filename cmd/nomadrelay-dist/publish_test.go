@@ -177,3 +177,21 @@ func TestPublishRefusesChangedRemoteAndKeepsPreparation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadConsentRequiresExplicitYes(t *testing.T) {
+	t.Parallel()
+
+	for _, response := range []string{"", "\n", "yes", "no\n", "y\n", "YES\n", "yes please\n"} {
+		if readConsent(context.Background(), strings.NewReader(response)) == nil {
+			t.Fatalf("unexpected consent for %q", response)
+		}
+	}
+	if err := readConsent(context.Background(), strings.NewReader("yes\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if readConsent(ctx, strings.NewReader("yes\n")) == nil {
+		t.Fatal("accepted consent after cancellation")
+	}
+}

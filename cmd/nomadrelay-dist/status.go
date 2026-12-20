@@ -91,6 +91,9 @@ func (ui display) runPackage(
 	if opts.publish {
 		finish = ui.startStep(ctx, stderr, "Checking preparation")
 		expected, err = repository.PreparedTarget(ctx, snapshot)
+		if err == nil {
+			err = repository.CheckPublishDestination(ctx, pkg.Remote())
+		}
 		finish("Preparation checked", err)
 		if err != nil {
 			return reportPublishFailure(err, stderr)
@@ -209,7 +212,11 @@ func (ui display) runPackage(
 			extractedCommit, result.Target, cached, result.Ahead, result.Behind)
 	}
 	if err := ui.render(stdout, opts, result, status, time.Since(start)); err != nil {
-		fmt.Fprintf(stderr, "write status: %v\n", err)
+		if result.Pushed {
+			fmt.Fprintf(stderr, "published and verified, but output failed: %v\n", err)
+		} else {
+			fmt.Fprintf(stderr, "write status: %v\n", err)
+		}
 		return exitFailure
 	}
 
