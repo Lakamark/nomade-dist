@@ -6,12 +6,18 @@ import (
 )
 
 func TestRunStatusReportsRemoteInspectionFailure(t *testing.T) {
+	t.Parallel()
+
 	fixture := newStatusFixture(t)
 
 	fixture.commitPackage("Core content", "Add core package")
 	fixture.writeConfiguration()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 1 {
 		t.Fatalf("expected exit code 1, got %d", exitCode)
@@ -27,7 +33,9 @@ func TestRunStatusReportsRemoteInspectionFailure(t *testing.T) {
 }
 
 func TestRunStatusReportsExtractionFailureOutsideGitRepository(t *testing.T) {
-	t.Chdir(t.TempDir())
+	t.Parallel()
+
+	directory := t.TempDir()
 
 	const input = `{
 		"packages": {
@@ -39,9 +47,13 @@ func TestRunStatusReportsExtractionFailureOutsideGitRepository(t *testing.T) {
 		}
 	}`
 
-	writeConfigurationFile(t, input)
+	writeConfigurationFile(t, directory, input)
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 1 {
 		t.Fatalf("expected exit code 1, got %d", exitCode)
@@ -57,6 +69,8 @@ func TestRunStatusReportsExtractionFailureOutsideGitRepository(t *testing.T) {
 }
 
 func TestRunStatusReportsUpToDate(t *testing.T) {
+	t.Parallel()
+
 	fixture := newStatusFixture(t)
 
 	fixture.commitPackage("Core content", "Add core package")
@@ -66,7 +80,11 @@ func TestRunStatusReportsUpToDate(t *testing.T) {
 	fixture.createDistribution(extractedCommit)
 	fixture.writeConfiguration()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 0 {
 		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
@@ -83,7 +101,41 @@ func TestRunStatusReportsUpToDate(t *testing.T) {
 	}
 }
 
+func TestRunStatusReportsUpdateAvailable(t *testing.T) {
+	t.Parallel()
+
+	fixture := newStatusFixture(t)
+
+	fixture.commitPackage("Version 1", "Initial package")
+	fixture.createDistribution(fixture.extractPackage())
+
+	fixture.commitPackage("Version 2", "Update package")
+	fixture.writeConfiguration()
+
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
+
+	if exitCode != 0 {
+		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
+	}
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	const expected = "core: update available\n"
+
+	if stdout != expected {
+		t.Fatalf("expected stdout %q, got %q", expected, stdout)
+	}
+}
+
 func TestRunStatusReportsDistributionAhead(t *testing.T) {
+	t.Parallel()
+
 	fixture := newStatusFixture(t)
 
 	fixture.commitPackage("Version 1", "Initial package")
@@ -92,7 +144,11 @@ func TestRunStatusReportsDistributionAhead(t *testing.T) {
 	fixture.commitDistribution("Version 2", "Update distribution")
 	fixture.writeConfiguration()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 0 {
 		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
@@ -110,6 +166,8 @@ func TestRunStatusReportsDistributionAhead(t *testing.T) {
 }
 
 func TestRunStatusReportsDiverged(t *testing.T) {
+	t.Parallel()
+
 	fixture := newStatusFixture(t)
 
 	fixture.commitPackage("Version 1", "Initial package")
@@ -120,7 +178,11 @@ func TestRunStatusReportsDiverged(t *testing.T) {
 
 	fixture.writeConfiguration()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 0 {
 		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
@@ -138,13 +200,19 @@ func TestRunStatusReportsDiverged(t *testing.T) {
 }
 
 func TestRunStatusReportsUnrelated(t *testing.T) {
+	t.Parallel()
+
 	fixture := newStatusFixture(t)
 
 	fixture.commitPackage("Version 1", "Initial package")
 	fixture.createUnrelatedDistribution("Version 1")
 	fixture.writeConfiguration()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(
+		fixture.directory,
+		"status",
+		"core",
+	)
 
 	if exitCode != 0 {
 		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)

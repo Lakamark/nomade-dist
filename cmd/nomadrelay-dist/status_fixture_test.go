@@ -17,8 +17,7 @@ type statusFixture struct {
 	repository *git.Repository
 }
 
-// newStatusFixture creates an isolated monorepo and sets it
-// as the current working directory.
+// newStatusFixture creates an isolated monorepo.
 func newStatusFixture(t *testing.T) *statusFixture {
 	t.Helper()
 
@@ -28,8 +27,6 @@ func newStatusFixture(t *testing.T) *statusFixture {
 	if err := os.Mkdir(directory, 0700); err != nil {
 		t.Fatalf("unable to create monorepo directory: %v", err)
 	}
-
-	t.Chdir(directory)
 
 	repository := git.NewRepository(directory)
 
@@ -117,7 +114,7 @@ func (f *statusFixture) writeConfiguration() {
 		}
 	}`
 
-	writeConfigurationFile(f.t, input)
+	writeConfigurationFile(f.t, f.directory, input)
 }
 
 // commitDistribution creates and publishes a commit directly

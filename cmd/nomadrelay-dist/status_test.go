@@ -6,9 +6,9 @@ import (
 )
 
 func TestRunStatusReportsMissingConfiguration(t *testing.T) {
-	t.Chdir(t.TempDir())
+	directory := t.TempDir()
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(directory, "status", "core")
 
 	if exitCode != 1 {
 		t.Fatalf("expected exit code 1, got %d", exitCode)
@@ -24,11 +24,11 @@ func TestRunStatusReportsMissingConfiguration(t *testing.T) {
 }
 
 func TestRunStatusReportsInvalidConfiguration(t *testing.T) {
-	t.Chdir(t.TempDir())
+	directory := t.TempDir()
 
-	writeConfigurationFile(t, `{"packages":}`)
+	writeConfigurationFile(t, directory, `{"packages":}`)
 
-	exitCode, stdout, stderr := runCLI("status", "core")
+	exitCode, stdout, stderr := runCLI(directory, "status", "core")
 
 	if exitCode != 1 {
 		t.Fatalf("expected exit code 1, got %d", exitCode)
@@ -48,7 +48,7 @@ func TestRunStatusReportsInvalidConfiguration(t *testing.T) {
 }
 
 func TestRunStatusReportsUnknownPackage(t *testing.T) {
-	t.Chdir(t.TempDir())
+	directory := t.TempDir()
 
 	const input = `{
 		"packages": {
@@ -60,9 +60,9 @@ func TestRunStatusReportsUnknownPackage(t *testing.T) {
 		}
 	}`
 
-	writeConfigurationFile(t, input)
+	writeConfigurationFile(t, directory, input)
 
-	exitCode, stdout, stderr := runCLI("status", "unknown")
+	exitCode, stdout, stderr := runCLI(directory, "status", "unknown")
 
 	if exitCode != 1 {
 		t.Fatalf("expected exit code 1, got %d", exitCode)
@@ -78,31 +78,5 @@ func TestRunStatusReportsUnknownPackage(t *testing.T) {
 
 	if !strings.Contains(stderr, `"unknown"`) {
 		t.Fatalf("expected package name in error, got %q", stderr)
-	}
-}
-
-func TestRunStatusReportsUpdateAvailable(t *testing.T) {
-	fixture := newStatusFixture(t)
-
-	fixture.commitPackage("Version 1", "Initial package")
-	fixture.createDistribution(fixture.extractPackage())
-
-	fixture.commitPackage("Version 2", "Update package")
-	fixture.writeConfiguration()
-
-	exitCode, stdout, stderr := runCLI("status", "core")
-
-	if exitCode != 0 {
-		t.Fatalf("expected exit code 0, got %d: %s", exitCode, stderr)
-	}
-
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-
-	const expected = "core: update available\n"
-
-	if stdout != expected {
-		t.Fatalf("expected stdout %q, got %q", expected, stdout)
 	}
 }

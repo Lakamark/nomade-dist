@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/Lakamark/nomad-relay-dist/internal/config"
 	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
@@ -14,11 +15,15 @@ const configurationFile = "nomadrelay-dist.json"
 
 // runStatus executes the distribution status command.
 func runStatus(
+	ctx context.Context,
+	directory string,
 	packageName string,
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
-	configuration, err := config.Load(configurationFile)
+	path := filepath.Join(directory, configurationFile)
+
+	configuration, err := config.Load(path)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 
@@ -32,8 +37,7 @@ func runStatus(
 		return exitFailure
 	}
 
-	ctx := context.Background()
-	repository := git.NewRepository(".")
+	repository := git.NewRepository(directory)
 
 	extractedCommit, err := repository.SplitSubtreeCached(
 		ctx,

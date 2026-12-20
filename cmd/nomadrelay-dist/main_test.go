@@ -27,7 +27,7 @@ func TestRunRejectsInvalidArguments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			exitCode, stdout, stderr := runCLI(tt.args...)
+			exitCode, stdout, stderr := runCLI(t.TempDir(), tt.args...)
 
 			if exitCode != 2 {
 				t.Errorf("expected exit code 2, got %d", exitCode)
@@ -63,7 +63,7 @@ func TestRunDisplaysHelp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			exitCode, stdout, stderr := runCLI(tt.args...)
+			exitCode, stdout, stderr := runCLI(t.TempDir(), tt.args...)
 
 			if exitCode != 0 {
 				t.Errorf("expected exit code 0, got %d", exitCode)
