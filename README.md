@@ -127,7 +127,8 @@ for validation rules and examples of `Load` and `Decode`.
 
 ## Distribution status
 
-The CLI accepts `status <package>`, `--help` and `-h`. Both help options
+The CLI accepts `status <package>` and `prepare <package>`.
+The global help options `--help` and `-h`
 print the following line to standard output.
 
 ```text
@@ -212,6 +213,24 @@ A cleanup failure alone causes the inspection to fail.
 
 See [Distribution status command](docs/status-command.md) for the
 execution workflow, error examples and limitations.
+
+## Prepare a local distribution
+
+Run `nomadrelay-dist prepare core` from the same configured monorepo.
+This checks the current remote branch and pins an eligible extracted
+commit at `refs/nomadrelay/prepared/core`. It never pushes, switches
+branches or replaces an existing preparation.
+
+```sh
+nomadrelay-dist prepare core --plain
+git show --stat refs/nomadrelay/prepared/core
+```
+
+An up-to-date package needs no preparation. A distribution that is
+ahead, diverged or unrelated stops preparation with exit code 1.
+The five successful inspection results above apply to `status` only.
+See [Local preparation](docs/prepare-command.md) for exit codes,
+output formats and how to inspect or discard a preparation.
 
 ## Git behavior
 
@@ -348,7 +367,6 @@ GitHub Actions runs continuous integration on Windows and Ubuntu.
 
 ## Planned work
 
-- Prepare package distributions.
 - Publish package distributions.
 - Evaluate integration with the NomadRelay monorepo.
 
@@ -356,6 +374,7 @@ GitHub Actions runs continuous integration on Windows and Ubuntu.
 
 | Document | Description |
 |---|---|
+| [Local preparation](docs/prepare-command.md) | Eligibility, create-only references and review. |
 | [Distribution status command](docs/status-command.md) | Usage, output, exit codes, interruption and troubleshooting. |
 | [Package configuration](docs/package-configuration.md) | JSON format, validation and loading examples. |
 | [Subtree extraction cache](docs/subtree-cache.md) | Cache architecture, integrity and benchmarks. |

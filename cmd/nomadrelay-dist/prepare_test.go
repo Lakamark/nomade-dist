@@ -89,3 +89,37 @@ func TestPrepareRejectsUnsafeHistories(t *testing.T) {
 		})
 	}
 }
+
+func TestPreparedReferenceHasOneWriter(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+	f.commitPackage("First", "Initial package")
+	first := f.extractPackage()
+	f.commitPackage("Second", "Next package")
+	second := f.extractPackage()
+
+	ctx := context.Background()
+	start := make(chan struct{})
+	winners := make(chan string, 2)
+	for _, id := range []string{first, second} {
+		go func(commit string) {
+			<-start
+			ref, err := f.repository.CreatePreparedRef(ctx, "core", commit)
+			if err == nil && ref == preparedCore {
+				winners <- commit
+			} else {
+				winners <- ""
+			}
+		}(id)
+	}
+	close(start)
+	a, b := <-winners, <-winners
+	if (a == "") == (b == "") {
+		t.Fatalf("expected exactly one successful writer, got %q and %q", a, b)
+	}
+	actual, err := f.repository.ResolveCommit(ctx, preparedCore)
+	if err != nil || (actual != a && actual != b) || actual == "" {
+		t.Fatalf("unexpected winner: %q %v", actual, err)
+	}
+}
