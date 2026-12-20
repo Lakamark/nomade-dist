@@ -60,7 +60,7 @@ func run(
 		return exitSuccess
 	}
 
-	if len(args) > 0 && (args[0] == "status" || args[0] == "prepare" || args[0] == "publish") {
+	if len(args) > 0 && (args[0] == "status" || args[0] == "prepare" || args[0] == "publish" || args[0] == "discard") {
 		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
 			command := args[0]
 			if command == "publish" {
@@ -72,6 +72,9 @@ func run(
 		if name, opts, ok := parsePackageOptions(args[1:]); ok && opts.dryRun == (args[0] == "publish") {
 			opts.prepare = args[0] == "prepare"
 			ui := detectDisplay(stdout, stderr, opts)
+			if args[0] == "discard" {
+				return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
+			}
 			return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
 		}
 	}

@@ -127,7 +127,7 @@ for validation rules and examples of `Load` and `Decode`.
 
 ## Distribution status
 
-The CLI accepts `status <package>`, `prepare <package>` and
+The CLI accepts `status <package>`, `prepare <package>`, `discard <package>` and
 `publish --dry-run <package>`.
 The global help options `--help` and `-h`
 print the following line to standard output.
@@ -249,6 +249,16 @@ It cannot establish write permission or predict server-side hook results.
 Running `publish` without `--dry-run` returns usage error 2.
 
 See [Publication simulation](docs/publish-dry-run.md) for details.
+
+## Discard a local preparation
+
+After reviewing the local preparation, run `nomadrelay-dist discard core`
+to remove the prepared commit reference and its metadata together.
+This takes effect immediately. It does not require a configuration file,
+contact the distribution repository or change the checkout.
+
+See [Discard a reviewed preparation](docs/prepare-command.md#discard-a-reviewed-preparation)
+for failure cases and recovery.
 
 ## Git behavior
 

@@ -63,22 +63,40 @@ After interruption inspect both references before retrying.
 
 ### Discard a reviewed preparation
 
-Check both full object IDs with the following command.
+Inspect the prepared commit before discarding it. Run the following
+command in the local monorepo only when you want to remove the pair.
 
 ```sh
-git for-each-ref --format="%(refname) %(objectname)" refs/nomadrelay/prepared/core refs/nomadrelay/preparation-meta/core
+nomadrelay-dist discard core
 ```
 
-To discard the pair intentionally, replace both placeholders with the
-reviewed IDs. The transaction fails if either value changed. This example
-works in PowerShell and Bash.
+There is no confirmation prompt. The command removes the current pair
+for that name, including in linked worktrees. It works offline even
+after the package configuration changes or disappears. It leaves the
+checkout, index, subtree cache and other packages alone.
+
+Plain success prints `core: discarded`. Use `--json` for `package`,
+`status` and `discarded_commit`, or `--verbose` for the full ID on
+stderr. The usual `--plain` and `--no-color` options are available.
+There is no discard simulation.
+
+Git verifies both object IDs observed during this command in one
+transaction. If either ID changes before deletion, the transaction
+fails. This does not lock the pair between manual review and invocation.
+An absent preparation, missing half, symbolic reference, incorrect object
+type or invalid metadata format returns exit code 1. The command checks
+metadata structure only. It does not revalidate the original destination.
+Invalid usage returns 2 and recognized cancellation returns 130.
+
+### Inspect an incomplete or legacy preparation
+
+After an interruption or a failed discard, inspect both references.
 
 ```sh
-echo "delete refs/nomadrelay/prepared/core COMMIT_ID
-delete refs/nomadrelay/preparation-meta/core BLOB_ID" | git update-ref --no-deref --stdin
+git for-each-ref --format="%(refname) %(objectname) %(objecttype) %(symref)" refs/nomadrelay/prepared/core refs/nomadrelay/preparation-meta/core
 ```
 
-Preparations created before metadata support have only the first ref.
-After review, remove just that legacy reference with
-`git update-ref --no-deref -d refs/nomadrelay/prepared/core COMMIT_ID`
-and run `prepare` again.
+Legacy preparations created before metadata support have only the
+commit reference. For a confirmed legacy preparation, replace
+`COMMIT_ID` with its reviewed full commit ID and remove that single ref
+with `git update-ref --no-deref -d refs/nomadrelay/prepared/core COMMIT_ID`.
