@@ -60,8 +60,14 @@ func run(
 		return exitSuccess
 	}
 
-	if len(args) == 2 && args[0] == "status" {
-		return runStatus(ctx, directory, args[1], stdout, stderr)
+	if len(args) > 0 && args[0] == "status" {
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			fmt.Fprintln(stdout, "Usage: nomadrelay-dist status [--plain | --json] [--no-color] [--verbose] <package>")
+			return exitSuccess
+		}
+		if name, opts, ok := parseStatus(args[1:]); ok {
+			return runStatus(ctx, directory, name, stdout, stderr, opts)
+		}
 	}
 
 	fmt.Fprintln(stderr, usageMessage)
