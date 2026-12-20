@@ -80,6 +80,23 @@ func (ui display) runPackage(
 		return exitFailure
 	}
 
+	snapshot := git.Preparation{
+		Name:   packageName,
+		Prefix: pkg.Prefix(),
+		Remote: pkg.Remote(),
+		Branch: pkg.Branch(),
+		Commit: extractedCommit,
+	}
+	var expected string
+	if opts.dryRun {
+		finish = ui.startStep(ctx, stderr, "Checking preparation")
+		expected, err = repository.PreparedTarget(ctx, snapshot)
+		finish("Preparation checked", err)
+		if err != nil {
+			return reportDryRunFailure(err, stderr)
+		}
+	}
+
 	inspector := distribution.NewInspector(repository)
 
 	finish = ui.startStep(ctx, stderr, "Inspecting distribution")
@@ -129,6 +146,23 @@ func (ui display) runPackage(
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
 		return code
 	}
+	if opts.dryRun {
+		if target != expected {
+			return reportDryRunFailure(fmt.Errorf("remote branch changed since preparation"), stderr)
+		}
+		if status != distribution.UpdateAvailable {
+			return reportDryRunFailure(fmt.Errorf("cannot publish: %s", status), stderr)
+		}
+		current, err := repository.PreparedTarget(ctx, snapshot)
+		if err != nil {
+			return reportDryRunFailure(err, stderr)
+		}
+		if current != expected {
+			return reportDryRunFailure(fmt.Errorf("preparation changed during inspection"), stderr)
+		}
+		result.DryRun = true
+		result.Ref = "refs/nomadrelay/prepared/" + packageName
+	}
 	if opts.prepare {
 		create, err := status.ShouldPrepare()
 		if err != nil {
@@ -137,7 +171,7 @@ func (ui display) runPackage(
 		}
 		if create {
 			finish = ui.startStep(ctx, stderr, "Preparing local reference")
-			result.Ref, err = repository.CreatePreparedRef(ctx, packageName, extractedCommit)
+			result.Ref, err = repository.CreatePreparedRef(ctx, snapshot, target)
 			finish("Local reference prepared", err)
 			if err != nil {
 				if code, handled := reportContextError(err, stderr); handled {
@@ -158,4 +192,13 @@ func (ui display) runPackage(
 	}
 
 	return exitSuccess
+}
+
+// reportDryRunFailure keeps interruption diagnostics consistent with status.
+func reportDryRunFailure(err error, stderr io.Writer) int {
+	if code, handled := reportContextError(err, stderr); handled {
+		return code
+	}
+	fmt.Fprintf(stderr, "publish dry run: %v\n", err)
+	return exitFailure
 }

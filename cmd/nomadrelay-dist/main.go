@@ -60,12 +60,16 @@ func run(
 		return exitSuccess
 	}
 
-	if len(args) > 0 && (args[0] == "status" || args[0] == "prepare") {
+	if len(args) > 0 && (args[0] == "status" || args[0] == "prepare" || args[0] == "publish") {
 		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-			fmt.Fprintf(stdout, "Usage: nomadrelay-dist %s [--plain | --json] [--no-color] [--verbose] <package>\n", args[0])
+			command := args[0]
+			if command == "publish" {
+				command += " --dry-run"
+			}
+			fmt.Fprintf(stdout, "Usage: nomadrelay-dist %s [--plain | --json] [--no-color] [--verbose] <package>\n", command)
 			return exitSuccess
 		}
-		if name, opts, ok := parsePackageOptions(args[1:]); ok {
+		if name, opts, ok := parsePackageOptions(args[1:]); ok && opts.dryRun == (args[0] == "publish") {
 			opts.prepare = args[0] == "prepare"
 			ui := detectDisplay(stdout, stderr, opts)
 			return ui.runPackage(ctx, directory, name, stdout, stderr, opts)

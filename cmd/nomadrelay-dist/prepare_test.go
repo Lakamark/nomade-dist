@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/Lakamark/nomad-relay-dist/internal/git"
 )
 
 const preparedCore = "refs/nomadrelay/prepared/core"
@@ -105,7 +107,7 @@ func TestPreparedReferenceHasOneWriter(t *testing.T) {
 	for _, id := range []string{first, second} {
 		go func(commit string) {
 			<-start
-			ref, err := f.repository.CreatePreparedRef(ctx, "core", commit)
+			ref, err := f.repository.CreatePreparedRef(ctx, git.Preparation{Name: "core", Commit: commit}, first)
 			if err == nil && ref == preparedCore {
 				winners <- commit
 			} else {

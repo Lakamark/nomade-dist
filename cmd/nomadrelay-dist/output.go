@@ -15,7 +15,7 @@ import (
 )
 
 type options struct {
-	plain, verbose, json, noColor, prepare bool
+	plain, verbose, json, noColor, prepare, dryRun bool
 }
 
 func parsePackageOptions(args []string) (string, options, bool) {
@@ -23,6 +23,11 @@ func parsePackageOptions(args []string) (string, options, bool) {
 	var name string
 	for _, arg := range args {
 		switch arg {
+		case "--dry-run":
+			if opts.dryRun {
+				return "", opts, false
+			}
+			opts.dryRun = true
 		case "--plain":
 			opts.plain = true
 		case "--no-color":
@@ -91,6 +96,7 @@ type report struct {
 	Cached  bool   `json:"cache_hit"`
 	Ahead   int    `json:"ahead"`
 	Behind  int    `json:"behind"`
+	DryRun  bool   `json:"dry_run,omitempty"`
 	Ref     string `json:"prepared_ref,omitempty"`
 }
 
@@ -126,6 +132,10 @@ func (d display) render(w io.Writer, opts options, result report, status distrib
 		return json.NewEncoder(w).Encode(result)
 	}
 	if !d.rich {
+		if result.DryRun {
+			_, err := fmt.Fprintf(w, "%s: dry run: would publish %.7s to %s (no push)\n", result.Package, result.Local, printable(result.Branch))
+			return err
+		}
 		if result.Ref != "" {
 			_, err := fmt.Fprintf(w, "%s: prepared %s\n", result.Package, result.Ref)
 			return err
@@ -136,7 +146,9 @@ func (d display) render(w io.Writer, opts options, result report, status distrib
 
 	var buf strings.Builder
 	label := d.label(status)
-	if result.Ref != "" {
+	if result.DryRun {
+		label = d.paint("✓ dry run: ready to publish (no push)", "36")
+	} else if result.Ref != "" {
 		label = d.paint("✓ prepared", "32")
 	}
 	fmt.Fprintf(&buf, "\n  %s  %s\n\n", result.Package, label)

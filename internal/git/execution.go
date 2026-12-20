@@ -26,8 +26,15 @@ func (r *Repository) runWithEnvironment(
 	environment []string,
 	args ...string,
 ) (string, error) {
+	return r.runWithInput(ctx, environment, "", args...)
+}
+
+func (r *Repository) runWithInput(ctx context.Context, environment []string, input string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.directory
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	cmd.WaitDelay = processWaitDelay
 
 	if len(environment) > 0 {
