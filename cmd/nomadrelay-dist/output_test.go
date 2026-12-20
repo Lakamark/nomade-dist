@@ -21,12 +21,12 @@ func TestStatusOptions(t *testing.T) {
 		{"core", "--unknown"},
 		{"core", "other"},
 	} {
-		if _, _, ok := parseStatus(args); ok {
+		if _, _, ok := parsePackageOptions(args); ok {
 			t.Errorf("unexpectedly accepted %q", args)
 		}
 	}
 
-	name, opts, ok := parseStatus([]string{"--verbose", "core", "--no-color"})
+	name, opts, ok := parsePackageOptions([]string{"--verbose", "core", "--no-color"})
 	if !ok || name != "core" || !opts.verbose || !opts.noColor {
 		t.Fatalf("unexpected options: %q %+v", name, opts)
 	}
@@ -158,7 +158,7 @@ func TestInteractiveStatusWorkflow(t *testing.T) {
 	runCore := func() int {
 		out.Reset()
 		diag.Reset()
-		return ui.runStatus(context.Background(), f.directory, "core", &out, &diag, options{})
+		return ui.runPackage(context.Background(), f.directory, "core", &out, &diag, options{})
 	}
 
 	if code := runCore(); code != exitFailure || out.Len() != 0 ||

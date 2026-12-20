@@ -14,8 +14,8 @@ import (
 
 const configurationFile = "nomadrelay-dist.json"
 
-// runStatus executes the distribution status command.
-func (ui display) runStatus(
+// runPackage inspects one immutable extraction for status or preparation.
+func (ui display) runPackage(
 	ctx context.Context,
 	directory string,
 	packageName string,
@@ -128,6 +128,25 @@ func (ui display) runStatus(
 	}
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
 		return code
+	}
+	if opts.prepare {
+		create, err := status.ShouldPrepare()
+		if err != nil {
+			fmt.Fprintf(stderr, "package %q: %v\n", packageName, err)
+			return exitFailure
+		}
+		if create {
+			finish = ui.startStep(ctx, stderr, "Preparing local reference")
+			result.Ref, err = repository.CreatePreparedRef(ctx, packageName, extractedCommit)
+			finish("Local reference prepared", err)
+			if err != nil {
+				if code, handled := reportContextError(err, stderr); handled {
+					return code
+				}
+				fmt.Fprintf(stderr, "prepare package %q: %v\n", packageName, err)
+				return exitFailure
+			}
+		}
 	}
 	if opts.verbose {
 		fmt.Fprintf(stderr, "local=%s remote=%s cache_hit=%t ahead=%d behind=%d\n",

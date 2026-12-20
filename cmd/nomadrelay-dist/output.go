@@ -15,10 +15,10 @@ import (
 )
 
 type options struct {
-	plain, verbose, json, noColor bool
+	plain, verbose, json, noColor, prepare bool
 }
 
-func parseStatus(args []string) (string, options, bool) {
+func parsePackageOptions(args []string) (string, options, bool) {
 	var opts options
 	var name string
 	for _, arg := range args {
@@ -91,6 +91,7 @@ type report struct {
 	Cached  bool   `json:"cache_hit"`
 	Ahead   int    `json:"ahead"`
 	Behind  int    `json:"behind"`
+	Ref     string `json:"prepared_ref,omitempty"`
 }
 
 func (d display) paint(text, color string) string {
@@ -125,12 +126,23 @@ func (d display) render(w io.Writer, opts options, result report, status distrib
 		return json.NewEncoder(w).Encode(result)
 	}
 	if !d.rich {
+		if result.Ref != "" {
+			_, err := fmt.Fprintf(w, "%s: prepared %s\n", result.Package, result.Ref)
+			return err
+		}
 		_, err := fmt.Fprintf(w, "%s: %s\n", result.Package, result.Status)
 		return err
 	}
 
 	var buf strings.Builder
-	fmt.Fprintf(&buf, "\n  %s  %s\n\n", result.Package, d.label(status))
+	label := d.label(status)
+	if result.Ref != "" {
+		label = d.paint("✓ prepared", "32")
+	}
+	fmt.Fprintf(&buf, "\n  %s  %s\n\n", result.Package, label)
+	if result.Ref != "" {
+		fmt.Fprintf(&buf, "  Ref       %s\n", result.Ref)
+	}
 	fmt.Fprintf(&buf, "  Source    %s\n", printable(result.Source))
 	if result.Remote != "" {
 		fmt.Fprintf(&buf, "  Repo      %s\n", printable(result.Remote))
