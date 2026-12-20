@@ -93,10 +93,16 @@ func TestRepositoryFetchBranchReturnsCleanupErrorAfterSuccess(
 		t.Fatalf("expected an empty commit, got %q", commit)
 	}
 
+	var cleanupError *CleanupError
+
+	if !errors.As(err, &cleanupError) {
+		t.Fatalf("expected *CleanupError, got %T: %v", err, err)
+	}
+
 	var commandError *CommandError
 
-	if !errors.As(err, &commandError) {
-		t.Fatalf("expected *CommandError, got %T: %v", err, err)
+	if !errors.As(cleanupError, &commandError) {
+		t.Fatalf("expected *CommandError, got %v", cleanupError)
 	}
 
 	if commandError.Command != "update-ref" {
@@ -106,8 +112,8 @@ func TestRepositoryFetchBranchReturnsCleanupErrorAfterSuccess(
 		)
 	}
 
-	if !strings.Contains(err.Error(), "test: cleanup denied") {
-		t.Fatalf("expected cleanup diagnostics, got %v", err)
+	if !strings.Contains(commandError.Error(), "test: cleanup denied") {
+		t.Fatalf("expected cleanup diagnostics, got %v", commandError)
 	}
 
 	actual, err := local.Run(
@@ -183,20 +189,33 @@ func TestRepositoryFetchBranchPreservesFetchAndCleanupErrors(
 		t.Fatalf("expected fetch command, got %q", fetchError.Command)
 	}
 
-	var cleanupError *CommandError
+	var cleanupError *CleanupError
 
-	if !errors.As(causes[1], &cleanupError) {
-		t.Fatalf("expected cleanup command error, got %v", causes[1])
+	if errors.As(causes[0], &cleanupError) {
+		t.Fatal("unexpected cleanup error in fetch failure")
 	}
 
-	if cleanupError.Command != "update-ref" {
+	if !errors.As(causes[1], &cleanupError) {
+		t.Fatalf("expected *CleanupError, got %v", causes[1])
+	}
+
+	var cleanupCommandError *CommandError
+
+	if !errors.As(cleanupError, &cleanupCommandError) {
+		t.Fatalf("expected cleanup command error, got %v", cleanupError)
+	}
+
+	if cleanupCommandError.Command != "update-ref" {
 		t.Fatalf(
 			"expected update-ref command, got %q",
-			cleanupError.Command,
+			cleanupCommandError.Command,
 		)
 	}
 
-	if !strings.Contains(cleanupError.Error(), "test: cleanup denied") {
-		t.Fatalf("expected cleanup diagnostics, got %v", cleanupError)
+	if !strings.Contains(cleanupCommandError.Error(), "test: cleanup denied") {
+		t.Fatalf(
+			"expected cleanup diagnostics, got %v",
+			cleanupCommandError,
+		)
 	}
 }

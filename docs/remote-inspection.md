@@ -316,6 +316,8 @@ go test -count=1 -shuffle=on -timeout 180s -run '^TestRepositoryFetchBranch' ./i
 
 ## Related documentation
 
+- [Distribution status command](status-command.md)
+- [Package configuration](package-configuration.md)
 - [Distribution comparison](distribution-comparison.md)
 - [Git transport policy](git-transport.md)
-- [Subtree cache](subtree-cache.md)
+- [Subtree extraction cache](subtree-cache.md)

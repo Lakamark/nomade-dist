@@ -55,7 +55,9 @@ func (r *Repository) FetchBranch(
 
 		if cleanupErr != nil {
 			commit = ""
-			err = errors.Join(err, cleanupErr)
+			err = errors.Join(err, &CleanupError{
+				Err: cleanupErr,
+			})
 		}
 	}()
 

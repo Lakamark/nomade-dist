@@ -1,9 +1,6 @@
 package main
 
-import (
-	"bytes"
-	"testing"
-)
+import "testing"
 
 func TestRunRejectsInvalidArguments(t *testing.T) {
 	tests := []struct {
@@ -30,23 +27,20 @@ func TestRunRejectsInvalidArguments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var stdout bytes.Buffer
-			var stderr bytes.Buffer
-
-			exitCode := run(tt.args, &stdout, &stderr)
+			exitCode, stdout, stderr := runCLI(t.TempDir(), tt.args...)
 
 			if exitCode != 2 {
 				t.Errorf("expected exit code 2, got %d", exitCode)
 			}
 
-			expected := "Usage: nomadrelay-dist <command> <package>\n"
+			const expected = "Usage: nomadrelay-dist <command> <package>\n"
 
-			if stderr.String() != expected {
-				t.Errorf("expected stderr %q, got %q", expected, stderr.String())
+			if stderr != expected {
+				t.Errorf("expected stderr %q, got %q", expected, stderr)
 			}
 
-			if stdout.Len() != 0 {
-				t.Errorf("expected empty stdout, got %q", stdout.String())
+			if stdout != "" {
+				t.Errorf("expected empty stdout, got %q", stdout)
 			}
 		})
 	}
@@ -69,23 +63,20 @@ func TestRunDisplaysHelp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var stdout bytes.Buffer
-			var stderr bytes.Buffer
-
-			exitCode := run(tt.args, &stdout, &stderr)
+			exitCode, stdout, stderr := runCLI(t.TempDir(), tt.args...)
 
 			if exitCode != 0 {
 				t.Errorf("expected exit code 0, got %d", exitCode)
 			}
 
-			expected := "Usage: nomadrelay-dist <command> <package>\n"
+			const expected = "Usage: nomadrelay-dist <command> <package>\n"
 
-			if stdout.String() != expected {
-				t.Errorf("expected stdout %q, got %q", expected, stdout.String())
+			if stdout != expected {
+				t.Errorf("expected stdout %q, got %q", expected, stdout)
 			}
 
-			if stderr.Len() != 0 {
-				t.Errorf("expected empty stderr, got %q", stderr.String())
+			if stderr != "" {
+				t.Errorf("expected empty stderr, got %q", stderr)
 			}
 		})
 	}
