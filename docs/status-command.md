@@ -13,6 +13,7 @@ publishing changes.
 
 ```sh
 nomadrelay-dist status [--plain | --json] [--no-color] [--verbose] <package>
+nomadrelay-dist status --all [--plain | --json] [--no-color] [--verbose]
 ```
 
 The package argument must identify an entry in the configuration
@@ -233,7 +234,7 @@ Counts describe history, while status also considers tree equality.
 
 ### Plain output
 
-Successful plain inspections write a single line to standard output.
+Successful single-package plain inspections write a single line to standard output.
 
 ```text
 <package>: <status>
@@ -477,8 +478,12 @@ go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomadr
 
 ## Current limitations
 
-The command currently inspects one configured package per
-invocation.
+Use a single identifier or `--all`. Bulk inspection resolves HEAD once,
+uses at most four workers and reports packages in lexicographic order.
+Each branch is observed at its own fetch time. Failures appear as
+`failed` with diagnostics on stderr and yield exit code 1. Other package
+results remain available. JSON output is an array of package, source,
+branch and status fields with an error field on failed rows.
 
 The following capabilities are outside its current scope.
 
@@ -486,7 +491,6 @@ The following capabilities are outside its current scope.
 - Custom configuration file paths.
 - Custom source revisions.
 - Inspection of uncommitted changes.
-- Inspection of all packages in a single invocation.
 - Status-dependent failure codes for CI enforcement.
 - Distribution preparation and publication.
 

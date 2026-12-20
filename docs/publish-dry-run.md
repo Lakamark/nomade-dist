@@ -37,14 +37,13 @@ and the status observed before any publication. Failures write to stderr.
 |---|---|
 | 0 | Simulation succeeded or help was requested. |
 | 1 | Missing, invalid or stale preparation, inspection failure or other operational error. |
-| 2 | Invalid usage, including omission of the required dry-run flag. |
+| 2 | Invalid usage, including combining `--dry-run` and `--yes`. |
 | 130 | Recognized interruption. |
 
-The command never executes Git push, even with a dry-run flag. It does
+The simulation never executes Git push. It does
 not test push credentials, protected branch rules or server hooks.
 It leaves the prepared pair in place. As with status, inspection may
 populate the local subtree cache and fetch objects into the Git database.
 
 If the snapshot is stale, inspect the changes and review both references
-before discarding or recreating the preparation. No automatic overwrite
-or remote publication is available.
+before discarding or recreating the preparation. Use [confirmed publication](publish.md) only after reviewing the result.

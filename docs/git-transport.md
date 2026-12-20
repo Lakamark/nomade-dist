@@ -1,13 +1,13 @@
 # Git transport policy
 
 NomadRelay Dist restricts the protocols available during remote
-fetch operations.
+fetch and publication operations.
 
 The effective permissions combine application-supported
 protocols, Git configuration and inherited environment
 restrictions.
 
-Restrictions are applied to the Git fetch process without
+Restrictions are applied to Git fetch and push processes without
 modifying the parent process environment or persisting
 configuration changes.
 
@@ -216,3 +216,12 @@ locations, Git configuration and authentication mechanisms.
 
 - [Remote distribution inspection](remote-inspection.md)
 - [Distribution comparison](distribution-comparison.md)
+
+
+## Publication destinations
+
+[Publication](publish.md) and its simulation require a literal URL or
+an explicit repository path. A fetch URL rewritten by Git is rejected
+before inspection. Publication uses a temporary in-process Git remote
+configuration with an explicit push URL to prevent pushInsteadOf from
+redirecting the write. No permanent remote is added.

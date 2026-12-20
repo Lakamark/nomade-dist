@@ -125,16 +125,34 @@ Loading the configuration does not contact Git servers or verify that
 the source directory exists. See [Package configuration](docs/package-configuration.md)
 for validation rules and examples of `Load` and `Decode`.
 
+## Commands
+
+Use `nomadrelay-dist --help` to list commands and append `--help` to
+a command for its options. Start with these local checks:
+
+```sh
+nomadrelay-dist doctor
+nomadrelay-dist list
+```
+
+`doctor` checks Git, subtree support, HEAD, repository history, package
+configuration and cache reference visibility. It does not test network
+access or remote permissions. `list` displays package identifiers, paths,
+branches and preparation presence in alphabetical order. A pair marked
+`yes` still needs validation before publication.
+
 ## Distribution status
 
-The CLI accepts `status <package>`, `prepare <package>`, `discard <package>` and
-`publish --dry-run <package>`.
-The global help options `--help` and `-h`
-print the following line to standard output.
-
-```text
-Usage: nomadrelay-dist <command> <package>
+```sh
+nomadrelay-dist status core
+nomadrelay-dist status --all
+nomadrelay-dist status --all --json
 ```
+
+`--all` inspects up to four packages concurrently against one source
+commit. Results are sorted by package name. A failed inspection returns
+exit code 1 and keeps the other results. Use `--json` for an array of
+records with `list`, `doctor` or `status --all`.
 
 For `status core`, the CLI extracts the history of `packages/core` at
 `HEAD`, fetches the configured distribution branch and compares the
@@ -246,9 +264,25 @@ nomadrelay-dist publish core --dry-run --json
 The simulation checks the extracted commit, configuration fingerprint
 and current remote tip. It never pushes or consumes the preparation.
 It cannot establish write permission or predict server-side hook results.
-Running `publish` without `--dry-run` returns usage error 2.
+The simulation cannot be combined with `--yes`.
 
 See [Publication simulation](docs/publish-dry-run.md) for details.
+
+## Publish a reviewed update
+
+**This command writes to the distribution repository.** Check the
+package, destination and commit IDs before typing `yes`.
+
+```sh
+nomadrelay-dist publish core
+```
+
+For unattended publication, `--yes` explicitly authorizes the push.
+The CLI checks ancestry, requires the exact prepared remote tip and
+verifies the new tip before deleting the local preparation.
+If interrupted, inspect both repositories before attempting recovery.
+
+See [Publication and recovery](docs/publish.md).
 
 ## Discard a local preparation
 
@@ -395,13 +429,13 @@ GitHub Actions runs continuous integration on Windows and Ubuntu.
 
 ## Planned work
 
-- Publish package distributions.
 - Evaluate integration with the NomadRelay monorepo.
 
 ## Documentation
 
 | Document | Description |
 |---|---|
+| [Publication and recovery](docs/publish.md) | Confirmation, branch protection, verification and cleanup. |
 | [Publication simulation](docs/publish-dry-run.md) | Snapshot checks, expected output and limitations. |
 | [Local preparation](docs/prepare-command.md) | Eligibility, create-only references and review. |
 | [Distribution status command](docs/status-command.md) | Usage, output, exit codes, interruption and troubleshooting. |
