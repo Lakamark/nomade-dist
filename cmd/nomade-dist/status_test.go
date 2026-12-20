@@ -18,7 +18,7 @@ func TestRunStatusReportsMissingConfiguration(t *testing.T) {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
 
-	if !strings.Contains(stderr, "nomadrelay-dist.json") {
+	if !strings.Contains(stderr, "nomade-dist.json") {
 		t.Fatalf("expected configuration path in stderr, got %q", stderr)
 	}
 }
@@ -38,7 +38,7 @@ func TestRunStatusReportsInvalidConfiguration(t *testing.T) {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
 
-	if !strings.Contains(stderr, "nomadrelay-dist.json") {
+	if !strings.Contains(stderr, "nomade-dist.json") {
 		t.Fatalf("expected configuration path, got %q", stderr)
 	}
 

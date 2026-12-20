@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 func (ui display) runDiscard(
@@ -20,7 +20,7 @@ func (ui display) runDiscard(
 	}
 
 	if ui.rich {
-		fmt.Fprintln(stderr, "NomadRelay Dist")
+		fmt.Fprintln(stderr, "NomadeDist")
 	}
 	finish := ui.startStep(ctx, stderr, "Discarding local preparation")
 	commit, err := git.NewRepository(directory).DiscardPreparation(ctx, name)

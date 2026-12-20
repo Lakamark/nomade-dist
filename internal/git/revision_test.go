@@ -233,7 +233,7 @@ func TestRepositoryResolveCommitRejectsNonCommitObjects(t *testing.T) {
 	ctx := context.Background()
 	repository := newTestRepository(t)
 
-	stageTestFile(t, repository, "README.md", "NomadRelay Dist")
+	stageTestFile(t, repository, "README.md", "NomadeDist")
 	createTestCommit(t, repository, "Add documentation")
 
 	tree, err := repository.ResolveTree(ctx, "HEAD")

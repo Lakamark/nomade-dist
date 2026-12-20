@@ -37,7 +37,7 @@ func writeConfigurationFile(
 ) {
 	t.Helper()
 
-	path := filepath.Join(directory, "nomadrelay-dist.json")
+	path := filepath.Join(directory, "nomade-dist.json")
 
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("unable to create configuration file: %v", err)

@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 type options struct {

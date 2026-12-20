@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
-	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
+	"github.com/Lakamark/nomade-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/testutil"
 )
 
 // statusFixture manages isolated repositories for CLI integration tests.

@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 // maxConfigurationSize limits configuration documents to 1 MiB.

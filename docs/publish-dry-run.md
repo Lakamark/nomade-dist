@@ -3,7 +3,7 @@
 Run from the configured monorepo root after [local preparation](prepare-command.md).
 
 ```sh
-nomadrelay-dist publish core --dry-run --plain
+nomade-dist publish core --dry-run --plain
 ```
 
 Example result:

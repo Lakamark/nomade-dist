@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 func TestRunStatusRejectsCanceledContext(t *testing.T) {

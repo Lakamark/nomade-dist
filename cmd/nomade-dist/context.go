@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 // reportContextError reports cancellation and deadline errors

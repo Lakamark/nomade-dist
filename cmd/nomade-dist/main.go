@@ -13,7 +13,7 @@ const (
 	exitFailure      = 1
 	exitInvalidUsage = 2
 	exitInterrupted  = 130
-	usageMessage     = "Usage: nomadrelay-dist <command> <package>"
+	usageMessage     = "Usage: nomade-dist <command> <package>"
 )
 
 const helpMessage = usageMessage + `
@@ -75,7 +75,7 @@ func run(
 		command := args[0]
 		if syntax, known := commandSyntax[command]; known {
 			if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-				fmt.Fprintf(stdout, "Usage: nomadrelay-dist %s [--plain | --json] [--no-color] [--verbose]\n", syntax)
+				fmt.Fprintf(stdout, "Usage: nomade-dist %s [--plain | --json] [--no-color] [--verbose]\n", syntax)
 				return exitSuccess
 			}
 			if name, opts, ok := parseCommand(command, args[1:]); ok {

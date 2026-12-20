@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 func TestStatusOptions(t *testing.T) {

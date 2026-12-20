@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/config"
 )
 
 func TestDecodeAcceptsValidConfiguration(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
+	"github.com/Lakamark/nomade-dist/internal/testutil"
 )
 
 // newTestRepository creates an isolated Git repository.

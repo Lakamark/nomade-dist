@@ -11,9 +11,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 type item struct {

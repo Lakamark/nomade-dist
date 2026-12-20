@@ -33,7 +33,7 @@ func TestRunRejectsInvalidArguments(t *testing.T) {
 				t.Errorf("expected exit code 2, got %d", exitCode)
 			}
 
-			const expected = "Usage: nomadrelay-dist <command> <package>\n"
+			const expected = "Usage: nomade-dist <command> <package>\n"
 
 			if stderr != expected {
 				t.Errorf("expected stderr %q, got %q", expected, stderr)

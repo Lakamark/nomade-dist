@@ -1,6 +1,6 @@
 # Git transport policy
 
-NomadRelay Dist restricts the protocols available during remote
+NomadeDist restricts the protocols available during remote
 fetch and publication operations.
 
 The effective permissions combine application-supported
@@ -13,7 +13,7 @@ configuration changes.
 
 ## Supported protocols
 
-NomadRelay Dist defines the following default transport policies.
+NomadeDist defines the following default transport policies.
 
 | Protocol | Default policy | Usage |
 |---|---|---|
@@ -113,7 +113,7 @@ when no additional environment restrictions apply.
 
 ### GIT_ALLOW_PROTOCOL
 
-NomadRelay Dist intersects the inherited protocol list with
+NomadeDist intersects the inherited protocol list with
 the supported transports permitted by Git configuration.
 
 | Inherited value | Behavior |
@@ -132,7 +132,7 @@ the inherited environment.
 This variable controls eligibility for transports whose
 effective policy is `user`.
 
-NomadRelay Dist applies the following rules:
+NomadeDist applies the following rules:
 
 | Value | User-origin access |
 |---|---|

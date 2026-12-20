@@ -1,14 +1,22 @@
-# NomadRelay Dist
+# NomadeDist
 
-NomadRelay Dist is an experimental Go CLI that checks whether a package
-in the [NomadRelay monorepo](https://github.com/Lakamark/nomad-relay)
-is in sync with its distribution repository.
+NomadeDist is an experimental Go CLI for distributing packages from a Git
+monorepo. It compares committed subdirectories with their distribution
+repositories and can prepare and publish updates. The examples use the
+[NomadRelay monorepo](https://github.com/Lakamark/nomad-relay).
+
+## Upgrading from NomadRelay Dist
+
+Rename `nomadrelay-dist.json` to `nomade-dist.json` in your monorepo.
+Keep the existing contents. If both files exist, compare them first.
+Update scripts to call `nomade-dist`. The Git namespace `refs/nomadrelay/`
+is unchanged so existing preparations and cached splits remain available.
 
 For example, run this command from the configured monorepo root with
 the executable on your PATH.
 
 ```sh
-nomadrelay-dist status core
+nomade-dist status core
 ```
 
 Example plain output when [NomadRelay Core](https://github.com/Lakamark/nomad-relay-core)
@@ -38,56 +46,56 @@ It has no third-party Go dependencies.
 Clone the tool repository alongside your existing monorepo.
 
 ```sh
-git clone https://github.com/Lakamark/nomad-relay-dist.git
-cd nomad-relay-dist
+git clone https://github.com/Lakamark/nomade-dist.git
+cd nomade-dist
 go version
 git --version
-go build ./cmd/nomadrelay-dist
+go build ./cmd/nomade-dist
 ```
 
-The following examples assume that `nomad-relay-dist` and `nomad-relay`
-are sibling directories. Start in `nomad-relay-dist` and follow the
+The following examples assume that `nomade-dist` and `nomad-relay`
+are sibling directories. Start in `nomade-dist` and follow the
 instructions for your platform. Adjust the paths if your checkout differs.
 
 ### Linux
 
 ```sh
-./nomadrelay-dist --help
+./nomade-dist --help
 cd ../nomad-relay
-cp -n ../nomad-relay-dist/nomadrelay-dist.example.json nomadrelay-dist.json
+cp -n ../nomade-dist/nomade-dist.example.json nomade-dist.json
 ```
 
 Review the configuration, then run the command.
 
 ```sh
-../nomad-relay-dist/nomadrelay-dist status core
+../nomade-dist/nomade-dist status core
 echo "$?"
 ```
 
 ### Windows PowerShell
 
 ```powershell
-.\nomadrelay-dist.exe --help
+.\nomade-dist.exe --help
 Set-Location ..\nomad-relay
-if (-not (Test-Path .\nomadrelay-dist.json)) {
-    Copy-Item ..\nomad-relay-dist\nomadrelay-dist.example.json .\nomadrelay-dist.json
+if (-not (Test-Path .\nomade-dist.json)) {
+    Copy-Item ..\nomade-dist\nomade-dist.example.json .\nomade-dist.json
 }
 ```
 
 Review the configuration, then run the command.
 
 ```powershell
-& ..\nomad-relay-dist\nomadrelay-dist.exe status core
+& ..\nomade-dist\nomade-dist.exe status core
 $LASTEXITCODE
 ```
 
 Both examples keep an existing configuration file. The executable reads
-`nomadrelay-dist.json` from the current working directory. It does not
+`nomade-dist.json` from the current working directory. It does not
 search parent directories or the directory containing the executable.
 
 ## Package configuration
 
-The [example configuration](nomadrelay-dist.example.json) maps `core`
+The [example configuration](nomade-dist.example.json) maps `core`
 to a source directory and a destination repository and branch.
 
 ```json
@@ -127,12 +135,12 @@ for validation rules and examples of `Load` and `Decode`.
 
 ## Commands
 
-Use `nomadrelay-dist --help` to list commands and append `--help` to
+Use `nomade-dist --help` to list commands and append `--help` to
 a command for its options. Start with these local checks:
 
 ```sh
-nomadrelay-dist doctor
-nomadrelay-dist list
+nomade-dist doctor
+nomade-dist list
 ```
 
 `doctor` checks Git, subtree support, HEAD, repository history, package
@@ -144,9 +152,9 @@ branches and preparation presence in alphabetical order. A pair marked
 ## Distribution status
 
 ```sh
-nomadrelay-dist status core
-nomadrelay-dist status --all
-nomadrelay-dist status --all --json
+nomade-dist status core
+nomade-dist status --all
+nomade-dist status --all --json
 ```
 
 `--all` inspects up to four packages concurrently against one source
@@ -164,7 +172,7 @@ In an interactive Windows or Linux terminal, the CLI shows progress,
 reports cache reuse and displays the two compared commits. For example:
 
 ```text
-NomadRelay Dist
+NomadeDist
   ✓ Configuration loaded
   ✓ Package resolved
   ✓ Package extracted from cache
@@ -188,10 +196,10 @@ Use `--no-color` or set `NO_COLOR` to disable colors. Add `--verbose`
 for commit IDs, cache reuse and counts on stderr.
 
 ```sh
-nomadrelay-dist status --help
-nomadrelay-dist status core --plain
-nomadrelay-dist status core --json
-nomadrelay-dist status core --no-color --verbose
+nomade-dist status --help
+nomade-dist status core --plain
+nomade-dist status core --json
+nomade-dist status core --no-color --verbose
 ```
 
 ### Reading the result
@@ -235,13 +243,13 @@ execution workflow, error examples and limitations.
 
 ## Prepare a local distribution
 
-Run `nomadrelay-dist prepare core` from the same configured monorepo.
+Run `nomade-dist prepare core` from the same configured monorepo.
 This checks the current remote branch and pins an eligible extracted
 commit at `refs/nomadrelay/prepared/core`. It never pushes, switches
 branches or replaces an existing preparation.
 
 ```sh
-nomadrelay-dist prepare core --plain
+nomade-dist prepare core --plain
 git show --stat refs/nomadrelay/prepared/core
 ```
 
@@ -257,8 +265,8 @@ After preparing an update, check whether the same package can still
 advance the configured remote branch.
 
 ```sh
-nomadrelay-dist publish core --dry-run
-nomadrelay-dist publish core --dry-run --json
+nomade-dist publish core --dry-run
+nomade-dist publish core --dry-run --json
 ```
 
 The simulation checks the extracted commit, configuration fingerprint
@@ -274,7 +282,7 @@ See [Publication simulation](docs/publish-dry-run.md) for details.
 package, destination and commit IDs before typing `yes`.
 
 ```sh
-nomadrelay-dist publish core
+nomade-dist publish core
 ```
 
 For unattended publication, `--yes` explicitly authorizes the push.
@@ -286,7 +294,7 @@ See [Publication and recovery](docs/publish.md).
 
 ## Discard a local preparation
 
-After reviewing the local preparation, run `nomadrelay-dist discard core`
+After reviewing the local preparation, run `nomade-dist discard core`
 to remove the prepared commit reference and its metadata together.
 This takes effect immediately. It does not require a configuration file,
 contact the distribution repository or change the checkout.
@@ -334,7 +342,7 @@ and inherited environment permissions. See
 
 | Package | Responsibility |
 |---|---|
-| `cmd/nomadrelay-dist` | Parse arguments, handle signals, coordinate inspection and report results. |
+| `cmd/nomade-dist` | Parse arguments, handle signals, coordinate inspection and report results. |
 | `internal/config` | Read JSON, validate configuration and look up packages. |
 | `internal/distribution` | Define packages, compare histories and inspect distributions. |
 | `internal/git` | Execute Git commands, resolve revisions, extract and cache subtrees, fetch branches and clean up references. |
@@ -351,7 +359,7 @@ cancellation of the original operation.
 
 ## Development
 
-Run these commands from the **nomad-relay-dist repository root**.
+Run these commands from the **nomade-dist repository root**.
 
 ### Full validation
 
@@ -370,15 +378,15 @@ each working directory explicitly. To run up to four parallel tests
 within the CLI package, use the following command.
 
 ```sh
-go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./cmd/nomadrelay-dist
+go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./cmd/nomade-dist
 ```
 
 To focus on status behavior or context error reporting, run either
 of these commands.
 
 ```sh
-go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./cmd/nomadrelay-dist
-go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./cmd/nomadrelay-dist
+go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./cmd/nomade-dist
+go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./cmd/nomade-dist
 ```
 
 ### Configuration tests
@@ -399,7 +407,7 @@ go test -count=1 -v -timeout 180s -run '^TestInspectorInspectRemote' ./internal/
 ### Shared fixture coverage
 
 ```sh
-go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./cmd/nomadrelay-dist ./internal/git ./internal/distribution
+go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./cmd/nomade-dist ./internal/git ./internal/distribution
 ```
 
 ### Package documentation

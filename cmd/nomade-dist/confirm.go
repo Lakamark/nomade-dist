@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 func canPrompt(stderr io.Writer) bool {
@@ -27,7 +27,7 @@ func confirmPush(ctx context.Context, w io.Writer, p git.Preparation, target str
 		label = p.Remote
 	}
 	if label == "" {
-		label = "configured repository (see nomadrelay-dist.json)"
+		label = "configured repository (see nomade-dist.json)"
 	}
 	_, err := fmt.Fprintf(w, "Publish %s to %s [%s]?\n%s -> %s\nType yes to publish: ",
 		p.Name, printable(label), printable(p.Branch), target, p.Commit)

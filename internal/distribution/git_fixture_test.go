@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
-	"github.com/Lakamark/nomad-relay-dist/internal/testutil"
+	"github.com/Lakamark/nomade-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/testutil"
 )
 
 // gitFixture manages an isolated Git repository for integration tests.

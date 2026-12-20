@@ -12,8 +12,8 @@ publishing changes.
 ## Usage
 
 ```sh
-nomadrelay-dist status [--plain | --json] [--no-color] [--verbose] <package>
-nomadrelay-dist status --all [--plain | --json] [--no-color] [--verbose]
+nomade-dist status [--plain | --json] [--no-color] [--verbose] <package>
+nomade-dist status --all [--plain | --json] [--no-color] [--verbose]
 ```
 
 The package argument must identify an entry in the configuration
@@ -22,7 +22,7 @@ file located in the current working directory.
 Example:
 
 ```sh
-nomadrelay-dist status core
+nomade-dist status core
 ```
 
 Example plain output:
@@ -36,7 +36,7 @@ core: up to date
 - Git available on the system PATH.
 - Git subtree support.
 - A local repository with complete history.
-- A valid `nomadrelay-dist.json` configuration file.
+- A valid `nomade-dist.json` configuration file.
 - A source directory available in the current HEAD revision.
 - Access to the configured distribution repository and branch.
 
@@ -47,7 +47,7 @@ See [Git transport policy](git-transport.md).
 
 ## Configuration
 
-The command loads `nomadrelay-dist.json` from the current
+The command loads `nomade-dist.json` from the current
 working directory.
 
 Run the executable from the monorepo root.
@@ -270,7 +270,7 @@ unexpected arguments produce usage information on standard
 error.
 
 ```text
-Usage: nomadrelay-dist <command> <package>
+Usage: nomade-dist <command> <package>
 ```
 
 Exit code: `2`.
@@ -416,14 +416,14 @@ after execution or interruption.
 
 ## Building and running
 
-Build the executable from the NomadRelay Dist project root.
+Build the executable from the NomadeDist project root.
 
 ```sh
-go build ./cmd/nomadrelay-dist
+go build ./cmd/nomade-dist
 ```
 
-The generated executable is named `nomadrelay-dist` on Linux
-and `nomadrelay-dist.exe` on Windows.
+The generated executable is named `nomade-dist` on Linux
+and `nomade-dist.exe` on Windows.
 
 Place the executable on the system PATH or invoke it through
 its absolute path from the target monorepo.
@@ -431,14 +431,14 @@ its absolute path from the target monorepo.
 ### Linux
 
 ```sh
-nomadrelay-dist status core
+nomade-dist status core
 echo $?
 ```
 
 ### Windows PowerShell
 
 ```powershell
-nomadrelay-dist.exe status core
+nomade-dist.exe status core
 $LASTEXITCODE
 ```
 
@@ -461,19 +461,19 @@ signal resource cleanup and joined Git errors.
 Run the CLI test suite.
 
 ```sh
-go test -count=1 -shuffle=on -cover -timeout 180s ./cmd/nomadrelay-dist
+go test -count=1 -shuffle=on -cover -timeout 180s ./cmd/nomade-dist
 ```
 
 Run the status command tests independently.
 
 ```sh
-go test -count=1 -v -run '^TestRunStatus' ./cmd/nomadrelay-dist
+go test -count=1 -v -run '^TestRunStatus' ./cmd/nomade-dist
 ```
 
 Run context and signal handling tests.
 
 ```sh
-go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomadrelay-dist
+go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomade-dist
 ```
 
 ## Current limitations

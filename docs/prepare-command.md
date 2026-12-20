@@ -3,10 +3,10 @@
 Run this command at the root of a configured monorepo.
 
 ```sh
-nomadrelay-dist prepare core
+nomade-dist prepare core
 ```
 
-The command reads [nomadrelay-dist.json](package-configuration.md),
+The command reads [nomade-dist.json](package-configuration.md),
 extracts the package from the committed HEAD and inspects the remote
 branch once. It uses the [same comparison rules](distribution-comparison.md)
 as `status`. Uncommitted changes are excluded.
@@ -67,7 +67,7 @@ Inspect the prepared commit before discarding it. Run the following
 command in the local monorepo only when you want to remove the pair.
 
 ```sh
-nomadrelay-dist discard core
+nomade-dist discard core
 ```
 
 There is no confirmation prompt. The command removes the current pair

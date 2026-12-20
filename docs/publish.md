@@ -5,21 +5,21 @@ Use a trusted local checkout, Git configuration and transport.
 Review the package configuration and the prepared commit first.
 
 ```sh
-nomadrelay-dist prepare core
+nomade-dist prepare core
 git show --stat refs/nomadrelay/prepared/core
-nomadrelay-dist publish core --dry-run
+nomade-dist publish core --dry-run
 ```
 
 To authorize a real update interactively, run:
 
 ```sh
-nomadrelay-dist publish core
+nomade-dist publish core
 ```
 
 Check the displayed package, branch and commit IDs. Type lowercase
 `yes` and press Enter. Other answers cancel the operation. An interactive
 prompt requires terminal input and stderr with no nonempty CI variable.
-For automation, `nomadrelay-dist publish core --yes` authorizes a real
+For automation, `nomade-dist publish core --yes` authorizes a real
 write without a prompt. Never combine `--yes` and `--dry-run`.
 
 ## Checks and effects
@@ -61,7 +61,7 @@ retry or rollback. Inspect the remote and both local references before
 deciding whether to retry or discard a stale pair.
 
 ```sh
-nomadrelay-dist status core --verbose
+nomade-dist status core --verbose
 git for-each-ref --format="%(refname) %(objectname)" refs/nomadrelay/prepared/core refs/nomadrelay/preparation-meta/core
 ```
 

@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
-const configurationFile = "nomadrelay-dist.json"
+const configurationFile = "nomade-dist.json"
 
 // runPackage inspects one immutable extraction for status or preparation.
 func (ui display) runPackage(
@@ -29,7 +29,7 @@ func (ui display) runPackage(
 
 	start := time.Now()
 	if ui.rich {
-		fmt.Fprintln(stderr, "NomadRelay Dist")
+		fmt.Fprintln(stderr, "NomadeDist")
 	}
 
 	path := filepath.Join(directory, configurationFile)

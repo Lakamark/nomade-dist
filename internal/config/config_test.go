@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 const validConfigurationJSON = `{
