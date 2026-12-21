@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
@@ -107,23 +106,15 @@ func TestPrepareRejectsUnsafeHistories(t *testing.T) {
 }
 
 func TestPrepareCreatesReferencesForAvailableUpdate(t *testing.T) {
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_COUNT", "0")
-	t.Setenv("GIT_CONFIG_PARAMETERS", "")
-
 	ctx := context.Background()
-	directory := t.TempDir()
 
-	repository := git.NewRepository(directory)
-	testutil.InitRepository(t, repository)
-
+	repository, directory := newTestRepository(t)
 	builder := NewPackageBuilder(repository)
 
-	// Create the original distribution revision.
 	testutil.StageFile(t, repository, directory, "core.txt", "Version 1")
 	testutil.CreateCommit(t, repository, "Initial version")
 
+	// Create the original distribution revision.
 	target, err := repository.ResolveCommit(ctx, "HEAD")
 	if err != nil {
 		t.Fatal(err)
