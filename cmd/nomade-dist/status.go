@@ -11,6 +11,7 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 	"github.com/Lakamark/nomade-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/workflow"
 )
 
 const configurationFile = "nomade-dist.json"
@@ -54,18 +55,23 @@ func (ui display) runPackage(
 	}
 
 	repository := git.NewRepository(directory)
+	builder := workflow.NewPackageBuilder(repository)
 
 	finish = ui.startStep(ctx, stderr, "Extracting package")
-	extractedCommit, cached, err := repository.ExtractSubtree(
+	extractedCommit, cached, err := builder.Extract(
 		ctx,
 		"HEAD",
 		pkg.Prefix(),
 	)
+
 	message := "Package extracted"
+
 	if cached {
 		message = "Package extracted from cache"
 	}
+
 	finish(message, err)
+
 	if err != nil {
 		if code, handled := reportContextError(err, stderr); handled {
 			return code
@@ -88,7 +94,9 @@ func (ui display) runPackage(
 		Branch: pkg.Branch(),
 		Commit: extractedCommit,
 	}
+
 	var expected string
+
 	if opts.publish {
 		finish = ui.startStep(ctx, stderr, "Checking preparation")
 		expected, err = repository.PreparedTarget(ctx, snapshot)
@@ -101,16 +109,11 @@ func (ui display) runPackage(
 		}
 	}
 
-	inspector := distribution.NewInspector(repository)
-
 	finish = ui.startStep(ctx, stderr, "Inspecting distribution")
-	status, target, err := inspector.InspectRemoteWithCommit(
-		ctx,
-		extractedCommit,
-		pkg.Remote(),
-		pkg.Branch(),
-	)
+	status, target, err := builder.Inspect(ctx, snapshot)
+
 	finish("Distribution inspected", err)
+
 	if err != nil {
 		if code, handled := reportContextError(err, stderr); handled {
 			return code
@@ -155,20 +158,19 @@ func (ui display) runPackage(
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
 		return code
 	}
+
 	if opts.publish {
-		if target != expected {
-			return reportPublishFailure(fmt.Errorf("remote branch changed since preparation"), stderr)
-		}
-		if status != distribution.UpdateAvailable {
-			return reportPublishFailure(fmt.Errorf("cannot publish: %s", status), stderr)
-		}
-		current, err := repository.PreparedTarget(ctx, snapshot)
+		err = builder.ValidatePublication(
+			ctx,
+			snapshot,
+			status,
+			target,
+			expected,
+		)
 		if err != nil {
 			return reportPublishFailure(err, stderr)
 		}
-		if current != expected {
-			return reportPublishFailure(fmt.Errorf("preparation changed during inspection"), stderr)
-		}
+
 		if opts.dryRun {
 			result.DryRun = true
 			result.Ref = "refs/nomadrelay/prepared/" + packageName
@@ -183,43 +185,69 @@ func (ui display) runPackage(
 			if err := recheckSource(ctx, repository, path, snapshot); err != nil {
 				return reportPublishFailure(err, stderr)
 			}
+
 			finish = ui.startStep(ctx, stderr, "Publishing and verifying")
-			err := repository.PublishPrepared(ctx, snapshot, target)
+
+			err = builder.Publish(
+				ctx,
+				snapshot,
+				status,
+				target,
+				expected,
+			)
+
 			finish("Published and verified", err)
+
 			if err != nil {
 				return reportPublishFailure(err, stderr)
 			}
+
 			result.Pushed = true
 			result.Target = extractedCommit
 			result.Ahead, result.Behind = 0, 0
 		}
 	}
-	if opts.prepare {
-		create, err := status.ShouldPrepare()
-		if err != nil {
-			fmt.Fprintf(stderr, "package %q: %v\n", packageName, err)
-			return exitFailure
-		}
-		if create {
-			finish = ui.startStep(ctx, stderr, "Preparing local reference")
-			result.Ref, err = repository.CreatePreparedRef(ctx, snapshot, target)
-			finish("Local reference prepared", err)
-			if err != nil {
-				if code, handled := reportContextError(err, stderr); handled {
-					return code
-				}
 
-				fmt.Fprintf(
-					stderr,
-					"prepare package %q: %s\n",
-					packageName,
-					preparationDiagnostic(packageName),
-				)
+	if opts.prepare {
+		preparing := status == distribution.UpdateAvailable
+
+		if preparing {
+			finish = ui.startStep(ctx, stderr, "Preparing local reference")
+		}
+
+		result.Ref, err = builder.Prepare(
+			ctx,
+			snapshot,
+			status,
+			target,
+		)
+
+		if preparing {
+			finish("Local reference prepared", err)
+		}
+
+		if err != nil {
+			if code, handled := reportContextError(err, stderr); handled {
+				return code
+			}
+
+			if !preparing {
+				fmt.Fprintf(stderr, "package %q: %v\n", packageName, err)
 
 				return exitFailure
 			}
+
+			fmt.Fprintf(
+				stderr,
+				"prepare package %q: %s\n",
+				packageName,
+				preparationDiagnostic(packageName),
+			)
+
+			return exitFailure
 		}
 	}
+
 	if opts.verbose {
 		fmt.Fprintf(stderr, "local=%s remote=%s cache_hit=%t ahead=%d behind=%d\n",
 			extractedCommit, result.Target, cached, result.Ahead, result.Behind)
