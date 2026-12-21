@@ -215,3 +215,45 @@ func TestStatusProtectsHeadDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestStatusProtectsConfigurationPaths(t *testing.T) {
+	const marker = "dt31-private-directory"
+
+	directory := filepath.Join(t.TempDir(), marker)
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "plain output",
+			args: []string{"status", "core", "--plain"},
+		},
+		{
+			name: "JSON output",
+			args: []string{"status", "core", "--json"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, stdout, stderr := runCLI(directory, tt.args...)
+
+			if code != exitFailure {
+				t.Fatalf("expected exit failure, got %d", code)
+			}
+
+			if stdout != "" {
+				t.Fatal("unexpected configuration output")
+			}
+
+			if strings.Contains(stderr, marker) {
+				t.Fatal("private configuration path exposed")
+			}
+
+			if !strings.Contains(stderr, configurationFile) {
+				t.Fatal("expected public configuration filename")
+			}
+		})
+	}
+}

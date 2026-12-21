@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -80,4 +81,26 @@ func writeDiagnostic(w io.Writer, args ...any) {
 // Diagnostic output failures are intentionally ignored.
 func writeDiagnosticf(w io.Writer, format string, args ...any) {
 	_, _ = fmt.Fprintf(w, format, args...)
+}
+
+// configurationDiagnostic reports configuration failures
+// without exposing private filesystem paths.
+//
+// JSON syntax errors retain their diagnostic details to help
+// users correct malformed configuration documents.
+func configurationDiagnostic(err error) string {
+	var syntaxErr *json.SyntaxError
+
+	if errors.As(err, &syntaxErr) {
+		return fmt.Sprintf(
+			"invalid configuration %s: %s",
+			configurationFile,
+			syntaxErr.Error(),
+		)
+	}
+
+	return fmt.Sprintf(
+		"unable to load %s",
+		configurationFile,
+	)
 }

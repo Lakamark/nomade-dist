@@ -148,7 +148,7 @@ func recheckSource(
 ) error {
 	configuration, err := config.Load(path)
 	if err != nil {
-		return err
+		return errors.New(configurationDiagnostic(err))
 	}
 
 	pkg, err := configuration.Package(snapshot.Name)

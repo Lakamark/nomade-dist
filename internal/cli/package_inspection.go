@@ -21,7 +21,7 @@ func (cmd *packageCommand) loadPackage(ctx context.Context) int {
 	finish("Configuration loaded", err)
 
 	if err != nil {
-		writeDiagnostic(cmd.stderr, err)
+		writeDiagnostic(cmd.stderr, configurationDiagnostic(err))
 
 		return exitFailure
 	}
