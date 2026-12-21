@@ -234,3 +234,101 @@ func TestPublishRejectsSourceChangedAfterInspection(t *testing.T) {
 	f.assertPreparationPreserved()
 	f.assertRemoteUnchanged()
 }
+
+// TestPublishRejectsConfigurationChangesAfterInspection verifies
+// that publication cannot proceed when the approved package
+// configuration changes after inspection.
+//
+// Each scenario modifies exactly one configuration field.
+func TestPublishRejectsConfigurationChangesAfterInspection(t *testing.T) {
+	tests := []struct {
+		name  string
+		field string
+		value string
+	}{
+		{
+			name:  "remote destination changed",
+			field: "remote",
+			value: "../other-distribution.git",
+		},
+		{
+			name:  "distribution branch changed",
+			field: "branch",
+			value: "release",
+		},
+		{
+			name:  "package prefix changed",
+			field: "prefix",
+			value: "packages/logger",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPublicationFixture(t)
+
+			// Rebuild the approved package configuration.
+			pkg := map[string]string{
+				"prefix": f.cmd.snapshot.Prefix,
+				"remote": f.cmd.snapshot.Remote,
+				"branch": f.cmd.snapshot.Branch,
+			}
+
+			if pkg[tt.field] == tt.value {
+				t.Fatal("expected a different configuration value")
+			}
+
+			// Modify only the field under test.
+			pkg[tt.field] = tt.value
+
+			configuration := map[string]any{
+				"packages": map[string]any{
+					"core": pkg,
+				},
+			}
+
+			content, err := json.Marshal(configuration)
+			if err != nil {
+				t.Fatalf("encode test configuration: %v", err)
+			}
+
+			writeConfigurationFile(
+				t,
+				f.directory,
+				string(content),
+			)
+
+			// Publication must reject the changed configuration.
+			code := f.cmd.publishPackage(context.Background())
+
+			if code != exitFailure {
+				t.Fatalf(
+					"expected publication failure, got %d",
+					code,
+				)
+			}
+
+			if f.stdout.Len() != 0 {
+				t.Error("unexpected publication output")
+			}
+
+			const want = "publish: configuration changed during inspection\n"
+
+			if f.stderr.String() != want {
+				t.Errorf(
+					"expected %q, got %q",
+					want,
+					f.stderr.String(),
+				)
+			}
+
+			if f.cmd.result.Pushed {
+				t.Error("publication incorrectly marked as successful")
+			}
+
+			// Preserve local recovery data and remote integrity.
+			f.assertPreparationPreserved()
+			f.assertRemoteUnchanged()
+		})
+	}
+}
