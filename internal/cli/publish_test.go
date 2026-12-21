@@ -195,3 +195,42 @@ func TestReadConsentRequiresExplicitYes(t *testing.T) {
 		t.Fatal("accepted consent after cancellation")
 	}
 }
+
+// TestPublishRejectsSourceChangedAfterInspection verifies that
+// a modified source cannot replace an approved preparation.
+func TestPublishRejectsSourceChangedAfterInspection(t *testing.T) {
+	f := newPublicationFixture(t)
+
+	f.commitPackage("Version 3", "Modify core before publication")
+
+	if current := f.extractPackage(); current == f.prepared {
+		t.Fatal("expected the package source to change")
+	}
+
+	code := f.cmd.publishPackage(context.Background())
+
+	if code != exitFailure {
+		t.Fatalf("expected publication failure, got %d", code)
+	}
+
+	if f.stdout.Len() != 0 {
+		t.Error("unexpected publication output")
+	}
+
+	const want = "publish: source changed during inspection\n"
+
+	if f.stderr.String() != want {
+		t.Errorf(
+			"expected %q, got %q",
+			want,
+			f.stderr.String(),
+		)
+	}
+
+	if f.cmd.result.Pushed {
+		t.Error("publication incorrectly marked as successful")
+	}
+
+	f.assertPreparationPreserved()
+	f.assertRemoteUnchanged()
+}
