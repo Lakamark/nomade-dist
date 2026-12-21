@@ -1,6 +1,6 @@
 # Package configuration
 
-NomadRelay Dist uses a JSON configuration document to define
+NomadeDist uses a JSON configuration document to define
 the packages distributed from a monorepo.
 
 Each package associates a repository-relative source directory
@@ -27,7 +27,7 @@ NomadRelay Core.
 ```
 
 A complete example is available in
-[nomadrelay-dist.example.json](../nomadrelay-dist.example.json).
+[nomade-dist.example.json](../nomade-dist.example.json).
 
 The automated test suite loads this example to verify its
 compatibility with the configuration implementation.
@@ -266,7 +266,7 @@ A failed operation returns a nil configuration.
 ### Loading from a file
 
 ```go
-configuration, err := config.Load("nomadrelay-dist.json")
+configuration, err := config.Load("nomade-dist.json")
 if err != nil {
     return err
 }
@@ -399,7 +399,7 @@ operations.
 - Distribution inspection.
 - Branch creation or publication.
 
-The `status` command loads `nomadrelay-dist.json` from the
+The `status` command loads `nomade-dist.json` from the
 current working directory using `config.Load`.
 
 The CLI then resolves the requested package and coordinates
@@ -410,7 +410,7 @@ search parent directories for a configuration file.
 
 ## Related documentation
 
-- [Example configuration](../nomadrelay-dist.example.json)
+- [Example configuration](../nomade-dist.example.json)
 - [Distribution status command](status-command.md)
 - [Distribution comparison](distribution-comparison.md)
 - [Remote distribution inspection](remote-inspection.md)

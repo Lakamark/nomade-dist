@@ -1,6 +1,6 @@
 # Subtree extraction cache
 
-NomadRelay Dist provides a persistent cache for Git subtree
+NomadeDist provides a persistent cache for Git subtree
 extractions to reduce the cost of repeated distribution operations.
 
 The cache is stored inside the local Git repository and persists

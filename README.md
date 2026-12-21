@@ -1,240 +1,58 @@
-# NomadRelay Dist
+# NomadeDist
 
-NomadRelay Dist is an experimental Go CLI that checks whether a package
-in the [NomadRelay monorepo](https://github.com/Lakamark/nomad-relay)
-is in sync with its distribution repository.
+NomadeDist is a standalone Git-based CLI for managing and distributing packages from monorepos.
 
-For example, run this command from the configured monorepo root with
-the executable on your PATH.
+Each package maps one directory to a Git repository and branch. NomadeDist
+extracts committed history, compares the result with the destination and
+lets you review an update before pushing it. You can use it without
+NomadRelay, PHP or a package manager.
 
-```sh
-nomadrelay-dist status core
-```
+> [!WARNING]
+> **NomadeDist can modify local Git references and publish history to remote branches.**
+> Before each operation, verify that you own each affected repository or have
+> explicit permission from its owner for that action. Check the destination,
+> branch, visibility and history before publishing. A working credential
+> alone does not establish authorization.
+>
+> Read the [repository safety notice](DISCLAIMER.md) and the [MIT License](LICENSE).
 
-Example output when [NomadRelay Core](https://github.com/Lakamark/nomad-relay-core)
-is synchronized with the committed contents of `packages/core`:
+## First inspection
 
-```text
-core: up to date
-```
-
-The command inspects **committed history at HEAD**. Staged, unstaged
-and untracked changes do not affect the extracted package. The command
-does not publish changes or update the distribution branch.
-
-## Getting started
-
-### Requirements
-
-- Go 1.27.5 or later to build the executable.
-- Git on your PATH with `git subtree` support.
-- A non-shallow source repository and access to the distribution branch.
-
-The tool uses the Go standard library and the installed Git executable.
-It has no third-party Go dependencies.
-
-### Build the CLI
-
-Clone the tool repository alongside your existing monorepo.
+[Build the CLI](docs/installation.md) and put it on your PATH.
+In your monorepo root, create [nomade-dist.json](docs/configuration.md)
+with your own directory, repository and existing branch. Then run these
+commands, replacing `logger` with your package ID.
 
 ```sh
-git clone https://github.com/Lakamark/nomad-relay-dist.git
-cd nomad-relay-dist
-go version
-git --version
-go build ./cmd/nomadrelay-dist
+nomade-dist doctor
+nomade-dist list
+nomade-dist status logger
 ```
 
-The following examples assume that `nomad-relay-dist` and `nomad-relay`
-are sibling directories. Start in `nomad-relay-dist` and follow the
-instructions for your platform. Adjust the paths if your checkout differs.
+These commands never push. Only committed content at `HEAD` participates
+in the comparison. A successful inspection can still report divergence.
 
-### Linux
+## Choose a guide
 
-```sh
-./nomadrelay-dist --help
-cd ../nomad-relay
-cp -n ../nomad-relay-dist/nomadrelay-dist.example.json nomadrelay-dist.json
-```
-
-Review the configuration, then run the command.
-
-```sh
-../nomad-relay-dist/nomadrelay-dist status core
-echo "$?"
-```
-
-### Windows PowerShell
-
-```powershell
-.\nomadrelay-dist.exe --help
-Set-Location ..\nomad-relay
-if (-not (Test-Path .\nomadrelay-dist.json)) {
-    Copy-Item ..\nomad-relay-dist\nomadrelay-dist.example.json .\nomadrelay-dist.json
-}
-```
-
-Review the configuration, then run the command.
-
-```powershell
-& ..\nomad-relay-dist\nomadrelay-dist.exe status core
-$LASTEXITCODE
-```
-
-Both examples keep an existing configuration file. The executable reads
-`nomadrelay-dist.json` from the current working directory. It does not
-search parent directories or the directory containing the executable.
-
-## Package configuration
-
-The [example configuration](nomadrelay-dist.example.json) maps `core`
-to a source directory and a destination repository and branch.
-
-```json
-{
-  "packages": {
-    "core": {
-      "prefix": "packages/core",
-      "remote": "https://github.com/Lakamark/nomad-relay-core.git",
-      "branch": "main"
-    }
-  }
-}
-```
-
-| Field | Meaning |
+| Goal | Guide |
 |---|---|
-| `prefix` | Directory relative to the monorepo root. Use forward slashes on all platforms. |
-| `remote` | Distribution repository URL or local path, subject to Git transport permissions. |
-| `branch` | Destination branch name, such as `main`. |
+| Check a package for the first time | [Getting started](docs/getting-started.md) |
+| Map directories to destinations | [Configuration](docs/configuration.md) |
+| Inspect, prepare, simulate, publish or discard | [Command reference](docs/commands/README.md) |
+| Use another monorepo | [PHP](docs/examples/php.md), [TypeScript](docs/examples/typescript.md), [Go](docs/examples/go.md) |
+| Manage three languages with one JSON file | [Mixed monorepo example](docs/examples/mixed-monorepo.md) |
+| Resolve unexpected results | [Troubleshooting](docs/troubleshooting.md) |
+| Upgrade from NomadRelay Dist | [Migration](docs/migration.md) |
+| Understand Git operations and Go packages | [Architecture](docs/architecture/README.md) |
 
-Package identifiers start with a lowercase ASCII letter and may contain
-lowercase letters, digits and single hyphens between segments. Examples
-include `core` and `http-client-v2`.
-
-Each package must have a unique combination of `remote` and `branch`.
-Packages can share a source directory if their destinations differ.
-
-The loader accepts one JSON document up to 1 MiB. It rejects duplicate
-keys, unknown properties and incorrect property casing. It validates
-all packages in lexicographic order before the CLI looks up the requested
-identifier. An invalid entry can therefore prevent inspection of another
-package.
-
-Loading the configuration does not contact Git servers or verify that
-the source directory exists. See [Package configuration](docs/package-configuration.md)
-for validation rules and examples of `Load` and `Decode`.
-
-## Distribution status
-
-The CLI accepts `status <package>`, `--help` and `-h`. Both help options
-print the following line to standard output.
-
-```text
-Usage: nomadrelay-dist <command> <package>
-```
-
-For `status core`, the CLI extracts the history of `packages/core` at
-`HEAD`, fetches the configured distribution branch and compares the
-two commits using ancestry and Git tree contents.
-
-### Reading the result
-
-| Example output | Meaning |
-|---|---|
-| `core: up to date` | The commits are identical, or they share history and have identical trees. |
-| `core: update available` | The extracted package is ahead of the distribution and the trees differ. |
-| `core: distribution ahead` | The distribution is ahead of the extracted package and the trees differ. |
-| `core: diverged histories` | Both sides have commits since their common ancestor and the trees differ. |
-| `core: unrelated histories` | The commits have no common ancestor, even if their trees match. |
-
-**All five results return exit code 0.** In automation, check the output
-to determine whether the package is up to date. The exit code tells you
-whether inspection succeeded.
-
-### Output and exit codes
-
-| Code | Meaning | Output |
-|---|---|---|
-| `0` | Inspection succeeded or help was requested. | Status or usage on stdout. |
-| `1` | Configuration, lookup, extraction, inspection or cleanup failed, or a deadline expired. | Diagnostic on stderr. |
-| `2` | Missing, extra or unsupported arguments. | Usage on stderr. |
-| `130` | The command handled an interruption. | `interrupted` on stderr, plus any independent cleanup failure. |
-
-Use the compiled executable when checking exit codes. A command run
-through `go run` can report the exit code of the Go tool itself.
-
-### Interruption and cleanup
-
-Press Ctrl+C to request cancellation. The CLI passes cancellation to
-Git operations. If a fetch has started, the tool attempts to remove
-its temporary reference using an independent five-second timeout.
-
-An interrupted Git command normally reports only `interrupted`.
-If cleanup also fails, the CLI prints the additional diagnostic.
-A cleanup failure alone causes the inspection to fail.
-
-See [Distribution status command](docs/status-command.md) for the
-execution workflow, error examples and limitations.
-
-## Git behavior
-
-### Package extraction and caching
-
-The tool uses `git subtree split` to preserve package history and
-verifies the extracted tree against the source subtree. It stores
-validated results in local Git references under
-`refs/nomadrelay/cache/subtree/` for reuse across runs.
-
-The cache supports atomic writes and concurrent access. Cold-cache
-extraction reuses resolved commits. See the
-[Subtree extraction cache](docs/subtree-cache.md) for integrity checks
-and benchmarks.
-
-### Local and remote inspection
-
-The internal inspector can compare an extracted commit with a local
-revision or a remote branch. Both modes use the same
-[distribution comparison rules](docs/distribution-comparison.md).
-The CLI uses remote inspection. The internal `Unknown` value does not
-represent a successful CLI result.
-
-Remote inspection fetches into an isolated reference under
-`refs/nomadrelay/fetch/`. It requires no permanent remote configuration
-and preserves the current branch, working tree, existing tags and
-`FETCH_HEAD`. Fetched objects may remain in the local object database
-after reference cleanup.
-
-The result reflects the branch state observed during the fetch.
-The command does not merge, rebase or push commits.
-
-HTTPS, SSH and local file transport are subject to Git configuration
-and inherited environment permissions. See
-[Remote distribution inspection](docs/remote-inspection.md) and
-[Git transport policy](docs/git-transport.md).
-
-## Architecture
-
-| Package | Responsibility |
-|---|---|
-| `cmd/nomadrelay-dist` | Parse arguments, handle signals, coordinate inspection and report results. |
-| `internal/config` | Read JSON, validate configuration and look up packages. |
-| `internal/distribution` | Define packages, compare histories and inspect distributions. |
-| `internal/git` | Execute Git commands, resolve revisions, extract and cache subtrees, fetch branches and clean up references. |
-| `internal/testutil` | Provide shared Git fixtures and test helpers. |
-
-The configuration loader builds package definitions through
-`distribution.NewPackage`. The distribution inspector defines its
-repository interface. The Git package implements that interface
-without importing the distribution package.
-
-Git errors preserve command diagnostics and underlying errors.
-Typed cleanup errors let the CLI distinguish a failed cleanup from
-cancellation of the original operation.
+[NomadRelay Core](nomade-dist.example.json) is a real configuration example.
+Replace its destination before trying a publication in your own project.
+NomadeDist updates Git branches. Registry releases and build artifacts
+remain part of your project's release process.
 
 ## Development
 
-Run these commands from the **nomad-relay-dist repository root**.
+Run these commands from the **nomade-dist repository root**.
 
 ### Full validation
 
@@ -246,6 +64,56 @@ go vet ./...
 git diff --check
 ```
 
+### Run Linux tests from Windows
+
+Windows contributors can run the Linux test suite through WSL to
+reduce the overhead of Git-intensive integration tests.
+
+Requirements:
+
+- Windows PowerShell 5.1 or later
+- Go installed on Windows
+- WSL with an x86-64 Ubuntu distribution
+- Git installed inside Ubuntu
+
+Go does not need to be installed inside WSL.
+
+Run the complete test suite:
+
+```powershell
+.\scripts\test-linux.ps1
+```
+
+Run a specific package:
+
+```powershell
+.\scripts\test-linux.ps1 -Package ./internal/git
+```
+
+Run selected tests with verbose output:
+
+```powershell
+.\scripts\test-linux.ps1 `
+    -Package ./internal/git `
+    -Run '^TestPreparedTarget' `
+    -Verbose
+```
+
+Repeat tests with randomized execution order:
+
+```powershell
+.\scripts\test-linux.ps1 -Count 3 -Shuffle
+```
+
+The script cross-compiles Linux test binaries on Windows, executes
+them through WSL and removes temporary binaries after execution.
+
+It preserves package working directories and restores the original
+Go environment variables.
+
+Use native Windows tests to validate Windows-specific behavior.
+GitHub Actions continues to validate both Windows and Linux.
+
 ### CLI tests
 
 The integration tests use separate temporary repositories and pass
@@ -253,15 +121,15 @@ each working directory explicitly. To run up to four parallel tests
 within the CLI package, use the following command.
 
 ```sh
-go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./cmd/nomadrelay-dist
+go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./internal/cli
 ```
 
 To focus on status behavior or context error reporting, run either
 of these commands.
 
 ```sh
-go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./cmd/nomadrelay-dist
-go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./cmd/nomadrelay-dist
+go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./internal/cli
+go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./internal/cli
 ```
 
 ### Configuration tests
@@ -282,7 +150,7 @@ go test -count=1 -v -timeout 180s -run '^TestInspectorInspectRemote' ./internal/
 ### Shared fixture coverage
 
 ```sh
-go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./cmd/nomadrelay-dist ./internal/git ./internal/distribution
+go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./internal/cli ./internal/git ./internal/distribution
 ```
 
 ### Package documentation
@@ -309,20 +177,3 @@ Cancellation and deadline tests use a local TCP listener to simulate an
 unresponsive endpoint without relying on external Git hosting services.
 
 GitHub Actions runs continuous integration on Windows and Ubuntu.
-
-## Planned work
-
-- Prepare package distributions.
-- Publish package distributions.
-- Evaluate integration with the NomadRelay monorepo.
-
-## Documentation
-
-| Document | Description |
-|---|---|
-| [Distribution status command](docs/status-command.md) | Usage, output, exit codes, interruption and troubleshooting. |
-| [Package configuration](docs/package-configuration.md) | JSON format, validation and loading examples. |
-| [Subtree extraction cache](docs/subtree-cache.md) | Cache architecture, integrity and benchmarks. |
-| [Distribution comparison](docs/distribution-comparison.md) | Ancestry, tree comparison and synchronization rules. |
-| [Remote distribution inspection](docs/remote-inspection.md) | Fetching, reference isolation and cleanup. |
-| [Git transport policy](docs/git-transport.md) | Protocol restrictions, configuration and security boundaries. |

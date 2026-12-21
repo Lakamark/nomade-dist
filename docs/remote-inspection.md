@@ -1,6 +1,6 @@
 # Remote distribution inspection
 
-NomadRelay Dist inspects a remote distribution branch without
+NomadeDist inspects a remote distribution branch without
 configuring a permanent remote, switching branches or modifying
 the working tree.
 

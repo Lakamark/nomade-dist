@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
-	"github.com/Lakamark/nomad-relay-dist/internal/git"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 func TestInspectorInspectRemoteReturnsUpToDateForIdenticalGitCommits(

@@ -16,19 +16,36 @@ func (i *Inspector) InspectRemote(
 	remote string,
 	branch string,
 ) (Status, error) {
+	status, _, err := i.InspectRemoteWithCommit(ctx, extractedCommit, remote, branch)
+
+	return status, err
+}
+
+// InspectRemoteWithCommit also returns the exact remote commit compared.
+func (i *Inspector) InspectRemoteWithCommit(
+	ctx context.Context,
+	extractedCommit string,
+	remote string,
+	branch string,
+) (Status, string, error) {
 	if err := i.assertCompleteHistory(ctx); err != nil {
-		return Unknown, err
+		return Unknown, "", err
 	}
 
 	extracted, err := i.repository.ResolveCommit(ctx, extractedCommit)
 	if err != nil {
-		return Unknown, err
+		return Unknown, "", err
 	}
 
 	distribution, err := i.repository.FetchBranch(ctx, remote, branch)
 	if err != nil {
-		return Unknown, err
+		return Unknown, "", err
 	}
 
-	return i.compareResolvedCommits(ctx, extracted, distribution)
+	status, err := i.compareResolvedCommits(ctx, extracted, distribution)
+	if err != nil {
+		return Unknown, "", err
+	}
+
+	return status, distribution, nil
 }

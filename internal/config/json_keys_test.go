@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/config"
 )
 
 func TestDecodeRejectsDuplicateRootProperties(t *testing.T) {

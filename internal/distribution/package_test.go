@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 func TestNewPackageCreatesValidPackage(t *testing.T) {

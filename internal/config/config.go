@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 // maxConfigurationSize limits configuration documents to 1 MiB.
@@ -189,4 +189,9 @@ func validatePackageName(name string) error {
 	}
 
 	return nil
+}
+
+// Names returns a sorted snapshot of the configured identifiers.
+func (c *Config) Names() []string {
+	return slices.Sorted(maps.Keys(c.packages))
 }

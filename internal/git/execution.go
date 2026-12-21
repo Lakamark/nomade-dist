@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/Lakamark/nomade-dist/internal/job"
 )
 
 const processWaitDelay = 500 * time.Millisecond
@@ -26,15 +28,23 @@ func (r *Repository) runWithEnvironment(
 	environment []string,
 	args ...string,
 ) (string, error) {
+	return r.runWithInput(ctx, environment, "", args...)
+}
+
+func (r *Repository) runWithInput(ctx context.Context, environment []string, input string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.directory
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	cmd.WaitDelay = processWaitDelay
 
 	if len(environment) > 0 {
 		cmd.Env = append(cmd.Environ(), environment...)
 	}
 
-	output, err := cmd.Output()
+	output, err := job.Output(ctx, cmd)
+
 	if err != nil {
 		command := "unknown"
 

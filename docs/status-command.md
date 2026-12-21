@@ -12,7 +12,8 @@ publishing changes.
 ## Usage
 
 ```sh
-nomadrelay-dist status <package>
+nomade-dist status [--plain | --json] [--no-color] [--verbose] <package>
+nomade-dist status --all [--plain | --json] [--no-color] [--verbose]
 ```
 
 The package argument must identify an entry in the configuration
@@ -21,10 +22,10 @@ file located in the current working directory.
 Example:
 
 ```sh
-nomadrelay-dist status core
+nomade-dist status core
 ```
 
-Example output:
+Example plain output:
 
 ```text
 core: up to date
@@ -35,7 +36,7 @@ core: up to date
 - Git available on the system PATH.
 - Git subtree support.
 - A local repository with complete history.
-- A valid `nomadrelay-dist.json` configuration file.
+- A valid `nomade-dist.json` configuration file.
 - A source directory available in the current HEAD revision.
 - Access to the configured distribution repository and branch.
 
@@ -46,7 +47,7 @@ See [Git transport policy](git-transport.md).
 
 ## Configuration
 
-The command loads `nomadrelay-dist.json` from the current
+The command loads `nomade-dist.json` from the current
 working directory.
 
 Run the executable from the monorepo root.
@@ -125,7 +126,7 @@ those changes must be included in the comparison.
 A successful inspection produces one of five synchronization
 statuses.
 
-| Status | CLI output |
+| Status | Plain output |
 |---|---|
 | `UpToDate` | `up to date` |
 | `UpdateAvailable` | `update available` |
@@ -194,7 +195,46 @@ for the complete comparison algorithm.
 
 ## Output and exit codes
 
-Successful inspections write a single line to standard output.
+### Interactive terminals
+
+On Windows and Linux, both stdout and stderr must be terminals to
+enable interactive output. If either stream is redirected, if `CI`
+is nonempty, or if `TERM=dumb`, output defaults to plain text.
+Other operating systems currently use plain text by default.
+
+Progress and diagnostics go to stderr. The spinner stops before the
+next step or error message. The final report goes to stdout and includes
+the source, branch, abbreviated commits, ahead and behind counts and
+elapsed time. A cache hit means the stored extraction passed validation.
+
+### Options
+
+Options can appear before or after the package identifier following
+`status`. Use `status --help` for the command syntax.
+
+| Option | Behavior |
+|---|---|
+| `--plain` | Force a single status line without animation or color. |
+| `--no-color` | Keep interactive progress and omit ANSI colors. |
+| `--verbose` | Add full commit IDs, cache hit and counts to stderr on success. |
+| `--json` | Write one JSON object on success without animation or color. |
+
+A nonempty `NO_COLOR` disables color. Windows consoles without virtual
+terminal processing also omit colors. Combining `--plain` and `--json`
+is a usage error.
+
+JSON contains `package`, `source`, `branch`, `status`, `local_commit`,
+`remote_commit`, `cache_hit`, `ahead` and `behind`. The optional `remote`
+label contains only the host and escaped path for HTTPS and SSH URLs.
+On failure, diagnostics remain on stderr.
+
+Detailed modes count commits unique to the extracted and fetched
+revisions with one local Git operation. No additional fetch is needed.
+Counts describe history, while status also considers tree equality.
+
+### Plain output
+
+Successful single-package plain inspections write a single line to standard output.
 
 ```text
 <package>: <status>
@@ -226,11 +266,11 @@ inspection and is never printed as a successful result.
 ### Invalid arguments
 
 Missing package identifiers, unsupported commands and
-additional arguments produce usage information on standard
+unexpected arguments produce usage information on standard
 error.
 
 ```text
-Usage: nomadrelay-dist <command> <package>
+Usage: nomade-dist <command> <package>
 ```
 
 Exit code: `2`.
@@ -376,14 +416,14 @@ after execution or interruption.
 
 ## Building and running
 
-Build the executable from the NomadRelay Dist project root.
+Build the executable from the NomadeDist project root.
 
 ```sh
-go build ./cmd/nomadrelay-dist
+go build ./cmd/nomade-dist
 ```
 
-The generated executable is named `nomadrelay-dist` on Linux
-and `nomadrelay-dist.exe` on Windows.
+The generated executable is named `nomade-dist` on Linux
+and `nomade-dist.exe` on Windows.
 
 Place the executable on the system PATH or invoke it through
 its absolute path from the target monorepo.
@@ -391,14 +431,14 @@ its absolute path from the target monorepo.
 ### Linux
 
 ```sh
-nomadrelay-dist status core
+nomade-dist status core
 echo $?
 ```
 
 ### Windows PowerShell
 
 ```powershell
-nomadrelay-dist.exe status core
+nomade-dist.exe status core
 $LASTEXITCODE
 ```
 
@@ -421,25 +461,29 @@ signal resource cleanup and joined Git errors.
 Run the CLI test suite.
 
 ```sh
-go test -count=1 -shuffle=on -cover -timeout 180s ./cmd/nomadrelay-dist
+go test -count=1 -shuffle=on -cover -timeout 180s ./internal/cli
 ```
 
 Run the status command tests independently.
 
 ```sh
-go test -count=1 -v -run '^TestRunStatus' ./cmd/nomadrelay-dist
+go test -count=1 -v -run '^TestRunStatus' ./internal/cli
 ```
 
 Run context and signal handling tests.
 
 ```sh
-go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomadrelay-dist
+go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./internal/cli
 ```
 
 ## Current limitations
 
-The command currently inspects one configured package per
-invocation.
+Use a single identifier or `--all`. Bulk inspection resolves HEAD once,
+uses at most four workers and reports packages in lexicographic order.
+Each branch is observed at its own fetch time. Failures appear as
+`failed` with diagnostics on stderr and yield exit code 1. Other package
+results remain available. JSON output is an array of package, source,
+branch and status fields with an error field on failed rows.
 
 The following capabilities are outside its current scope.
 
@@ -447,8 +491,6 @@ The following capabilities are outside its current scope.
 - Custom configuration file paths.
 - Custom source revisions.
 - Inspection of uncommitted changes.
-- Inspection of all packages in a single invocation.
-- Machine-readable JSON output.
 - Status-dependent failure codes for CI enforcement.
 - Distribution preparation and publication.
 

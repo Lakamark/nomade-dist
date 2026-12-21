@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
-	"github.com/Lakamark/nomad-relay-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 func TestLoadReadsConfigurationFile(t *testing.T) {
@@ -162,7 +162,7 @@ func TestLoadPreservesPackageValidationError(t *testing.T) {
 func writeConfigurationFile(t *testing.T, content string) string {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "nomadrelay-dist.json")
+	path := filepath.Join(t.TempDir(), "nomade-dist.json")
 
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("unable to create configuration file: %v", err)

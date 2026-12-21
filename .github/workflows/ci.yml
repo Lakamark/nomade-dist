@@ -14,13 +14,25 @@ concurrency:
 
 jobs:
   check:
-    name: Go checks on ${{ matrix.os }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - name: Go checks on ubuntu-latest
+            os: ubuntu-latest
+            suite: all
+
+          - name: Go checks on windows-latest
+            os: windows-latest
+            suite: application
+
+          - name: Git integration tests on windows-latest
+            os: windows-latest
+            suite: git
 
     steps:
       - uses: actions/checkout@v7
@@ -30,7 +42,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: go.mod
 
       - name: Show tool versions
         shell: bash
@@ -39,19 +52,41 @@ jobs:
           git --version
 
       - name: Check formatting
+        if: matrix.suite != 'git'
         shell: bash
         run: |
           files=$(gofmt -l cmd internal)
+
           if [[ -n "$files" ]]; then
             printf 'Run go fmt ./... to format these files\n%s\n' "$files"
             exit 1
           fi
 
       - name: Build
+        if: matrix.suite != 'git'
         run: go build ./...
 
-      - name: Run tests
+      - name: Run all tests
+        if: matrix.suite == 'all'
         run: go test -count=1 -timeout 180s -v ./...
 
+      - name: Run application tests
+        if: matrix.suite == 'application'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git_package=$(go list ./internal/git)
+          packages=$(go list ./... | grep -Fxv "$git_package")
+
+          mapfile -t targets <<< "$packages"
+
+          go test -count=1 -timeout 180s -v "${targets[@]}"
+
+      - name: Run Git integration tests
+        if: matrix.suite == 'git'
+        run: go test -count=1 -timeout 180s -v ./internal/git
+
       - name: Run static analysis
+        if: matrix.suite != 'git'
         run: go vet ./...

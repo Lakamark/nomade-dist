@@ -1,6 +1,6 @@
 # Distribution comparison
 
-NomadRelay Dist determines whether an extracted package and its
+NomadeDist determines whether an extracted package and its
 distribution are synchronized by comparing Git commit ancestry
 and tree identity.
 

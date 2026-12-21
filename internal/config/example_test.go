@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Lakamark/nomad-relay-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/config"
 )
 
 func TestExampleConfigurationIsValid(t *testing.T) {
@@ -13,7 +13,7 @@ func TestExampleConfigurationIsValid(t *testing.T) {
 	path := filepath.Join(
 		"..",
 		"..",
-		"nomadrelay-dist.example.json",
+		"nomade-dist.example.json",
 	)
 
 	configuration, err := config.Load(path)
