@@ -3,16 +3,21 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
+// runDiscard removes a local preparation without contacting
+// the configured distribution repository.
 func (ui display) runDiscard(
 	ctx context.Context,
-	directory, name string,
-	stdout, stderr io.Writer,
+	directory string,
+	name string,
+	stdout io.Writer,
+	stderr io.Writer,
 	opts options,
 ) int {
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
@@ -22,35 +27,102 @@ func (ui display) runDiscard(
 	if ui.rich {
 		fmt.Fprintln(stderr, "NomadeDist")
 	}
-	finish := ui.startStep(ctx, stderr, "Discarding local preparation")
-	commit, err := git.NewRepository(directory).DiscardPreparation(ctx, name)
+
+	repository := git.NewRepository(directory)
+
+	finish := ui.startStep(
+		ctx,
+		stderr,
+		"Discarding local preparation",
+	)
+
+	commit, err := repository.DiscardPreparation(ctx, name)
+
 	finish("Local preparation discarded", err)
+
 	if err != nil {
-		if code, handled := reportContextError(err, stderr); handled {
-			return code
-		}
-		fmt.Fprintf(stderr, "discard: %v\n", err)
-		return exitFailure
+		return reportDiscardFailure(err, stderr)
 	}
 
 	if opts.verbose {
 		fmt.Fprintf(stderr, "discarded_commit=%s\n", commit)
 	}
+
+	err = ui.writeDiscardResult(
+		stdout,
+		name,
+		commit,
+		opts,
+	)
+	if err != nil {
+		fmt.Fprintln(
+			stderr,
+			"preparation discarded, but output failed",
+		)
+
+		return exitFailure
+	}
+
+	return exitSuccess
+}
+
+// reportDiscardFailure protects underlying Git diagnostics
+// while preserving local preparation validation messages.
+func reportDiscardFailure(err error, stderr io.Writer) int {
+	if code, handled := reportContextError(err, stderr); handled {
+		return code
+	}
+
+	var commandErr *git.CommandError
+	var cleanupErr *git.CleanupError
+
 	switch {
-	case opts.json:
-		err = json.NewEncoder(stdout).Encode(map[string]string{
+	case errors.As(err, &cleanupErr):
+		fmt.Fprintln(stderr, "discard: cleanup failed")
+
+	case errors.As(err, &commandErr):
+		fmt.Fprintln(
+			stderr,
+			"discard: unable to access local preparation references",
+		)
+
+	default:
+		fmt.Fprintf(stderr, "discard: %v\n", err)
+	}
+
+	return exitFailure
+}
+
+// writeDiscardResult renders a successful discard operation.
+func (ui display) writeDiscardResult(
+	stdout io.Writer,
+	name string,
+	commit string,
+	opts options,
+) error {
+	if opts.json {
+		result := map[string]string{
 			"package":          name,
 			"status":           "discarded",
 			"discarded_commit": commit,
-		})
-	case ui.rich:
-		_, err = fmt.Fprintf(stdout, "\n  %s  %s  %.7s\n", name, ui.paint("✓ discarded", "32"), commit)
-	default:
-		_, err = fmt.Fprintf(stdout, "%s: discarded\n", name)
+		}
+
+		return json.NewEncoder(stdout).Encode(result)
 	}
-	if err != nil {
-		fmt.Fprintf(stderr, "preparation discarded, but output failed: %v\n", err)
-		return exitFailure
+
+	if ui.rich {
+		_, err := fmt.Fprintf(
+			stdout,
+			"\n  %s  %s  %.7s\n",
+			name,
+			ui.paint("✓ discarded", "32"),
+			commit,
+		)
+
+		return err
 	}
-	return exitSuccess
+
+	_, err := fmt.Fprintf(stdout, "%s: discarded\n", name)
+
+	return err
 }

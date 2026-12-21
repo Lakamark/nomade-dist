@@ -10,24 +10,40 @@ import (
 )
 
 // reportContextError reports cancellation and deadline errors
-// while preserving additional joined errors.
+// without exposing raw Git or cleanup diagnostics.
 func reportContextError(err error, stderr io.Writer) (int, bool) {
+	var code int
+
 	switch {
 	case hasContextError(err, context.Canceled):
 		fmt.Fprintln(stderr, "interrupted")
-		reportAdditionalErrors(err, stderr)
-
-		return exitInterrupted, true
+		code = exitInterrupted
 
 	case hasContextError(err, context.DeadlineExceeded):
 		fmt.Fprintln(stderr, "deadline exceeded")
-		reportAdditionalErrors(err, stderr)
-
-		return exitFailure, true
+		code = exitFailure
 
 	default:
 		return 0, false
 	}
+
+	diagnostics := additionalDiagnostics{}
+	diagnostics.collect(err)
+
+	if diagnostics.cleanup {
+		fmt.Fprintln(stderr, "temporary reference cleanup failed")
+	}
+
+	if diagnostics.other {
+		fmt.Fprintln(stderr, "additional operation failed")
+	}
+
+	return code, true
+}
+
+// joinedError represents an error containing multiple causes.
+type joinedError interface {
+	Unwrap() []error
 }
 
 // hasContextError checks for a context error while excluding
@@ -41,7 +57,7 @@ func hasContextError(err error, target error) bool {
 		return false
 	}
 
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+	if joined, ok := err.(joinedError); ok {
 		for _, child := range joined.Unwrap() {
 			if hasContextError(child, target) {
 				return true
@@ -58,38 +74,45 @@ func hasContextError(err error, target error) bool {
 	return errors.Is(err, target)
 }
 
-// reportAdditionalErrors reports independent errors while
-// preserving cleanup failures and suppressing diagnostics
-// from interrupted Git commands.
-func reportAdditionalErrors(err error, stderr io.Writer) {
-	if err == nil {
+// additionalDiagnostics records safe diagnostic categories
+// without retaining sensitive error messages.
+type additionalDiagnostics struct {
+	cleanup bool
+	other   bool
+}
+
+// collect identifies additional failures without exposing
+// their underlying diagnostic messages.
+func (d *additionalDiagnostics) collect(err error) {
+	switch e := err.(type) {
+	case nil:
 		return
-	}
 
-	if _, ok := err.(*git.CleanupError); ok {
-		fmt.Fprintln(stderr, err)
+	case *git.CleanupError:
+		d.cleanup = true
 
-		return
-	}
-
-	if !errors.Is(err, context.Canceled) &&
-		!errors.Is(err, context.DeadlineExceeded) {
-		fmt.Fprintln(stderr, err)
-
-		return
-	}
-
-	if _, ok := err.(*git.CommandError); ok {
-		return
-	}
-
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		for _, child := range joined.Unwrap() {
-			reportAdditionalErrors(child, stderr)
+	case *git.CommandError:
+		// An interrupted Git command may contain both a context
+		// error and an exit status for the same failure.
+		if !hasContextError(e, context.Canceled) &&
+			!hasContextError(e, context.DeadlineExceeded) {
+			d.other = true
 		}
 
-		return
-	}
+	case joinedError:
+		for _, child := range e.Unwrap() {
+			d.collect(child)
+		}
 
-	reportAdditionalErrors(errors.Unwrap(err), stderr)
+	default:
+		if cause := errors.Unwrap(err); cause != nil {
+			d.collect(cause)
+			return
+		}
+
+		if !errors.Is(err, context.Canceled) &&
+			!errors.Is(err, context.DeadlineExceeded) {
+			d.other = true
+		}
+	}
 }

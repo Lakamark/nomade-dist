@@ -25,34 +25,48 @@ type item struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func (ui display) inventory(ctx context.Context, dir string, out, diag io.Writer, opts options) int {
+func (ui display) inventory(
+	ctx context.Context,
+	dir string,
+	out, diag io.Writer,
+	opts options,
+) int {
 	start := time.Now()
-	if code, ok := reportContextError(ctx.Err(), diag); ok {
+	if code, handled := reportContextError(ctx.Err(), diag); handled {
 		return code
 	}
+
 	cfg, err := config.Load(filepath.Join(dir, configurationFile))
 	if err != nil {
-		fmt.Fprintln(diag, err)
+		fmt.Fprintf(diag, "unable to load %s\n", configurationFile)
 		return exitFailure
 	}
 
 	names := cfg.Names()
 	rows := make([]item, len(names))
 	packages := make([]distribution.Package, len(names))
+
 	for i, name := range names {
-		pkg, err := cfg.Package(name)
-		if err != nil {
-			fmt.Fprintln(diag, err)
+		pkg, packageErr := cfg.Package(name)
+		if packageErr != nil {
+			fmt.Fprintf(diag, "unable to resolve package %q\n", name)
 			return exitFailure
 		}
+
 		packages[i] = pkg
-		rows[i] = item{Package: name, Source: pkg.Prefix(), Branch: pkg.Branch()}
+		rows[i] = item{
+			Package: name,
+			Source:  pkg.Prefix(),
+			Branch:  pkg.Branch(),
+		}
 	}
+
 	repo := git.NewRepository(dir)
 	title := "Reading preparations"
 	if opts.all {
-		title = fmt.Sprintf("Inspecting %d packages", len(names))
+		title = fmt.Sprintf("Inspecting %d packages", len(rows))
 	}
+
 	finish := ui.startStep(ctx, diag, title)
 	if opts.all {
 		err = inspectAll(ctx, repo, packages, rows)
@@ -60,59 +74,83 @@ func (ui display) inventory(ctx context.Context, dir string, out, diag io.Writer
 		err = listPreparations(ctx, repo, rows)
 	}
 	finish("Inventory complete", err)
+
 	if err != nil {
-		if code, ok := reportContextError(err, diag); ok {
+		if code, handled := reportContextError(err, diag); handled {
 			return code
 		}
-		fmt.Fprintln(diag, err)
+
+		fmt.Fprintf(diag, "read inventory: %s\n", inspectionDiagnostic(err))
 		return exitFailure
 	}
 
+	// Keep successful rows when another package fails.
 	code := exitSuccess
-	var buf strings.Builder
-	table := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
-	if !opts.all {
-		fmt.Fprintln(table, "Package\tSource\tBranch\tPrepared")
-	}
 	for _, row := range rows {
 		if row.Error != "" {
-			code = exitFailure
 			fmt.Fprintf(diag, "%s: %s\n", row.Package, row.Error)
-		}
-		if opts.all {
-			fmt.Fprintf(table, "%s: %s\n", row.Package, row.Status)
-		} else {
-			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", row.Package, printable(row.Source), printable(row.Branch), row.State)
+			code = exitFailure
 		}
 	}
-	table.Flush()
-	if opts.json {
-		err = json.NewEncoder(out).Encode(rows)
-	} else {
-		_, err = io.WriteString(out, buf.String())
-	}
-	if err != nil {
-		fmt.Fprintln(diag, err)
+
+	if err := writeInventory(out, opts, rows); err != nil {
+		fmt.Fprintln(diag, "unable to write inventory")
 		return exitFailure
 	}
+
 	if opts.verbose || ui.rich {
 		fmt.Fprintf(diag, "%d packages in %.2fs\n", len(rows), time.Since(start).Seconds())
 	}
+
 	return code
 }
 
+func writeInventory(out io.Writer, opts options, rows []item) error {
+	if opts.json {
+		return json.NewEncoder(out).Encode(rows)
+	}
+
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	if !opts.all {
+		if _, err := fmt.Fprintln(table, "Package\tSource\tBranch\tPrepared"); err != nil {
+			return err
+		}
+	}
+
+	for _, row := range rows {
+		var err error
+		if opts.all {
+			_, err = fmt.Fprintf(table, "%s: %s\n", row.Package, row.Status)
+		} else {
+			_, err = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
+				row.Package, printable(row.Source), printable(row.Branch), row.State)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	return table.Flush()
+}
+
 func listPreparations(ctx context.Context, repo *git.Repository, rows []item) error {
-	out, err := repo.Run(ctx, "for-each-ref", "--format=%(refname)", "refs/nomadrelay/prepared/", "refs/nomadrelay/preparation-meta/")
+	const prepared = "refs/nomadrelay/prepared/"
+	const metadata = "refs/nomadrelay/preparation-meta/"
+
+	out, err := repo.Run(ctx, "for-each-ref", "--format=%(refname)", prepared, metadata)
 	if err != nil {
 		return err
 	}
+
 	refs := make(map[string]bool)
 	for _, ref := range strings.Fields(out) {
 		refs[ref] = true
 	}
+
 	for i, row := range rows {
-		commit := refs["refs/nomadrelay/prepared/"+row.Package]
-		meta := refs["refs/nomadrelay/preparation-meta/"+row.Package]
+		commit := refs[prepared+row.Package]
+		meta := refs[metadata+row.Package]
+
 		switch {
 		case commit && meta:
 			rows[i].State = "yes"
@@ -122,12 +160,17 @@ func listPreparations(ctx context.Context, repo *git.Repository, rows []item) er
 			rows[i].State = "no"
 		}
 	}
+
 	return nil
 }
 
-// inspectAll takes one source snapshot. Each worker owns a distinct row,
-// so concurrent inspections cannot interleave terminal writes.
-func inspectAll(ctx context.Context, repo *git.Repository, packages []distribution.Package, rows []item) error {
+// Workers share one source revision and each row has exactly one writer.
+func inspectAll(
+	ctx context.Context,
+	repo *git.Repository,
+	packages []distribution.Package,
+	rows []item,
+) error {
 	head, err := repo.Head(ctx)
 	if err != nil {
 		return err
@@ -145,24 +188,36 @@ func inspectAll(ctx context.Context, repo *git.Repository, packages []distributi
 		go func() {
 			defer wg.Done()
 			inspector := distribution.NewInspector(repo)
+
 			for i := range jobs {
 				if ctx.Err() != nil {
 					return
 				}
+
 				pkg := packages[i]
-				id, err := repo.SplitSubtreeCached(ctx, head, pkg.Prefix())
-				if err == nil {
-					var status distribution.Status
-					status, err = inspector.InspectRemote(ctx, id, pkg.Remote(), pkg.Branch())
-					rows[i].Status = status.String()
+				id, extractErr := repo.SplitSubtreeCached(ctx, head, pkg.Prefix())
+				if extractErr != nil {
+					rows[i].failInspection(extractErr)
+					continue
 				}
-				if err != nil {
-					rows[i].Status = "failed"
-					rows[i].Error = printable(err.Error())
+
+				status, inspectErr := inspector.InspectRemote(ctx, id, pkg.Remote(), pkg.Branch())
+				if inspectErr != nil {
+					rows[i].failInspection(inspectErr)
+					continue
 				}
+
+				rows[i].Status = status.String()
 			}
 		}()
 	}
+
 	wg.Wait()
 	return ctx.Err()
+}
+
+// Only store a public diagnostic. Both JSON and stderr use this field.
+func (row *item) failInspection(err error) {
+	row.Status = "failed"
+	row.Error = inspectionDiagnostic(err)
 }

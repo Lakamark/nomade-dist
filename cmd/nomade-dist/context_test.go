@@ -31,11 +31,11 @@ func TestRunStatusRejectsCanceledContext(t *testing.T) {
 		&stderr,
 	)
 
-	if exitCode != 130 {
+	if exitCode != exitInterrupted {
 		t.Fatalf(
-			"expected exit code 130, got %d: %s",
+			"expected exit code %d, got %d",
+			exitInterrupted,
 			exitCode,
-			stderr.String(),
 		)
 	}
 
@@ -70,11 +70,11 @@ func TestRunStatusRejectsExpiredDeadline(t *testing.T) {
 		&stderr,
 	)
 
-	if exitCode != 1 {
+	if exitCode != exitFailure {
 		t.Fatalf(
-			"expected exit code 1, got %d: %s",
+			"expected exit code %d, got %d",
+			exitFailure,
 			exitCode,
-			stderr.String(),
 		)
 	}
 
@@ -99,13 +99,13 @@ func TestReportContextErrorRecognizesWrappedErrors(t *testing.T) {
 		{
 			name:     "wrapped cancellation",
 			err:      fmt.Errorf("git fetch: %w", context.Canceled),
-			exitCode: 130,
+			exitCode: exitInterrupted,
 			message:  "interrupted\n",
 		},
 		{
 			name:     "wrapped deadline",
 			err:      fmt.Errorf("git fetch: %w", context.DeadlineExceeded),
-			exitCode: 1,
+			exitCode: exitFailure,
 			message:  "deadline exceeded\n",
 		},
 	}
@@ -123,12 +123,19 @@ func TestReportContextErrorRecognizesWrappedErrors(t *testing.T) {
 			}
 
 			if code != tt.exitCode {
-				t.Fatalf("expected exit code %d, got %d", tt.exitCode, code)
+				t.Fatalf(
+					"expected exit code %d, got %d",
+					tt.exitCode,
+					code,
+				)
 			}
 
 			if stderr.String() != tt.message {
-				t.Fatalf("expected stderr %q, got %q",
-					tt.message, stderr.String())
+				t.Fatalf(
+					"expected stderr %q, got %q",
+					tt.message,
+					stderr.String(),
+				)
 			}
 		})
 	}
@@ -176,7 +183,10 @@ func TestReportContextErrorIgnoresUnrelatedErrors(t *testing.T) {
 			}
 
 			if stderr.Len() != 0 {
-				t.Fatalf("expected empty stderr, got %q", stderr.String())
+				t.Fatalf(
+					"expected empty stderr, got %q",
+					stderr.String(),
+				)
 			}
 		})
 	}
@@ -185,7 +195,9 @@ func TestReportContextErrorIgnoresUnrelatedErrors(t *testing.T) {
 func TestReportContextErrorPreservesJoinedCleanupError(t *testing.T) {
 	t.Parallel()
 
-	cleanupErr := errors.New("unable to remove temporary reference")
+	cleanupErr := &git.CleanupError{
+		Err: errors.New("private-cleanup-marker"),
+	}
 
 	err := errors.Join(context.Canceled, cleanupErr)
 
@@ -197,18 +209,19 @@ func TestReportContextErrorPreservesJoinedCleanupError(t *testing.T) {
 		t.Fatal("expected context error to be handled")
 	}
 
-	if code != 130 {
-		t.Fatalf("expected exit code 130, got %d", code)
+	if code != exitInterrupted {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitInterrupted,
+			code,
+		)
 	}
 
-	output := stderr.String()
+	const expected = "interrupted\n" +
+		"temporary reference cleanup failed\n"
 
-	if !strings.Contains(output, "interrupted") {
-		t.Fatalf("expected interruption message, got %q", output)
-	}
-
-	if !strings.Contains(output, cleanupErr.Error()) {
-		t.Fatalf("expected cleanup error, got %q", output)
+	if stderr.String() != expected {
+		t.Fatal("expected only safe interruption and cleanup diagnostics")
 	}
 }
 
@@ -220,7 +233,7 @@ func TestReportContextErrorSuppressesInterruptedGitCommand(t *testing.T) {
 		Err: fmt.Errorf(
 			"%w: %w",
 			context.Canceled,
-			errors.New("exit status 1"),
+			errors.New("private-git-diagnostic"),
 		),
 	}
 
@@ -232,21 +245,27 @@ func TestReportContextErrorSuppressesInterruptedGitCommand(t *testing.T) {
 		t.Fatal("expected context error to be handled")
 	}
 
-	if code != 130 {
-		t.Fatalf("expected exit code 130, got %d", code)
+	if code != exitInterrupted {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitInterrupted,
+			code,
+		)
 	}
 
 	const expected = "interrupted\n"
 
 	if stderr.String() != expected {
-		t.Fatalf("expected stderr %q, got %q", expected, stderr.String())
+		t.Fatal("unexpected Git diagnostic exposed during interruption")
 	}
 }
 
 func TestReportContextErrorPreservesWrappedJoinedErrors(t *testing.T) {
 	t.Parallel()
 
-	cleanupErr := errors.New("unable to remove temporary reference")
+	cleanupErr := &git.CleanupError{
+		Err: errors.New("private-cleanup-marker"),
+	}
 
 	err := fmt.Errorf(
 		"inspect distribution: %w",
@@ -264,21 +283,28 @@ func TestReportContextErrorPreservesWrappedJoinedErrors(t *testing.T) {
 		t.Fatal("expected context error to be handled")
 	}
 
-	if code != 130 {
-		t.Fatalf("expected exit code 130, got %d", code)
+	if code != exitInterrupted {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitInterrupted,
+			code,
+		)
 	}
 
-	const expected = "interrupted\ncleanup: unable to remove temporary reference\n"
+	const expected = "interrupted\n" +
+		"temporary reference cleanup failed\n"
 
 	if stderr.String() != expected {
-		t.Fatalf("expected stderr %q, got %q", expected, stderr.String())
+		t.Fatal("expected safe wrapped cleanup diagnostics")
 	}
 }
 
 func TestReportContextErrorPreservesDeadlineCleanupError(t *testing.T) {
 	t.Parallel()
 
-	cleanupErr := errors.New("unable to remove temporary reference")
+	cleanupErr := &git.CleanupError{
+		Err: errors.New("private-cleanup-marker"),
+	}
 
 	err := errors.Join(
 		fmt.Errorf("git fetch: %w", context.DeadlineExceeded),
@@ -293,14 +319,19 @@ func TestReportContextErrorPreservesDeadlineCleanupError(t *testing.T) {
 		t.Fatal("expected context error to be handled")
 	}
 
-	if code != 1 {
-		t.Fatalf("expected exit code 1, got %d", code)
+	if code != exitFailure {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitFailure,
+			code,
+		)
 	}
 
-	const expected = "deadline exceeded\ncleanup: unable to remove temporary reference\n"
+	const expected = "deadline exceeded\n" +
+		"temporary reference cleanup failed\n"
 
 	if stderr.String() != expected {
-		t.Fatalf("expected stderr %q, got %q", expected, stderr.String())
+		t.Fatal("expected safe deadline and cleanup diagnostics")
 	}
 }
 
@@ -312,7 +343,7 @@ func TestReportContextErrorPreservesCleanupDeadlineExceeded(t *testing.T) {
 		Err: fmt.Errorf(
 			"%w: %w",
 			context.Canceled,
-			errors.New("exit status 1"),
+			errors.New("private-fetch-marker"),
 		),
 	}
 
@@ -330,14 +361,19 @@ func TestReportContextErrorPreservesCleanupDeadlineExceeded(t *testing.T) {
 		t.Fatal("expected context error to be handled")
 	}
 
-	if code != 130 {
-		t.Fatalf("expected exit code 130, got %d", code)
+	if code != exitInterrupted {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitInterrupted,
+			code,
+		)
 	}
 
-	expected := "interrupted\n" + cleanupErr.Error() + "\n"
+	const expected = "interrupted\n" +
+		"temporary reference cleanup failed\n"
 
 	if stderr.String() != expected {
-		t.Fatalf("expected stderr %q, got %q", expected, stderr.String())
+		t.Fatal("expected safe cleanup deadline diagnostic")
 	}
 }
 
@@ -361,6 +397,70 @@ func TestReportContextErrorIgnoresStandaloneCleanupDeadline(
 	}
 
 	if stderr.Len() != 0 {
-		t.Fatalf("expected empty stderr, got %q", stderr.String())
+		t.Fatalf(
+			"expected empty stderr, got %q",
+			stderr.String(),
+		)
+	}
+}
+
+func TestReportContextErrorProtectsIndependentFailures(t *testing.T) {
+	t.Parallel()
+
+	private := errors.New("private-diagnostic-marker")
+
+	command := &git.CommandError{
+		Command: "fetch",
+		Err:     private,
+	}
+
+	cleanup := &git.CleanupError{
+		Err: command,
+	}
+
+	err := errors.Join(
+		context.DeadlineExceeded,
+		fmt.Errorf("private wrapper: %w", cleanup),
+		errors.Join(command, private, cleanup),
+	)
+
+	var stderr bytes.Buffer
+
+	code, handled := reportContextError(err, &stderr)
+
+	if !handled {
+		t.Fatal("expected deadline error to be handled")
+	}
+
+	if code != exitFailure {
+		t.Fatalf(
+			"expected exit code %d, got %d",
+			exitFailure,
+			code,
+		)
+	}
+
+	const expected = "deadline exceeded\n" +
+		"temporary reference cleanup failed\n" +
+		"additional operation failed\n"
+
+	if stderr.String() != expected {
+		t.Fatal("expected only safe diagnostics once per failure category")
+	}
+}
+
+func TestAdditionalDiagnosticsIgnoresNil(t *testing.T) {
+	t.Parallel()
+
+	var diagnostics additionalDiagnostics
+
+	diagnostics.collect(nil)
+
+	if diagnostics.cleanup {
+		t.Error("unexpected cleanup diagnostic")
+	}
+
+	if diagnostics.other {
+		t.Error("unexpected additional diagnostic")
 	}
 }

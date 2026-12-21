@@ -73,9 +73,9 @@ func (ui display) runPackage(
 
 		fmt.Fprintf(
 			stderr,
-			"extract package %q: %v\n",
+			"extract package %q: %s\n",
 			packageName,
-			err,
+			inspectionDiagnostic(err),
 		)
 
 		return exitFailure
@@ -118,9 +118,9 @@ func (ui display) runPackage(
 
 		fmt.Fprintf(
 			stderr,
-			"inspect package %q: %v\n",
+			"inspect package %q: %s\n",
 			packageName,
-			err,
+			inspectionDiagnostic(err),
 		)
 
 		return exitFailure
@@ -135,18 +135,23 @@ func (ui display) runPackage(
 		Target:  target,
 		Cached:  cached,
 	}
+
 	if ui.rich || opts.json || opts.verbose {
 		finish = ui.startStep(ctx, stderr, "Counting commits")
-		result.Ahead, result.Behind, err = repository.CountDifferences(ctx, extractedCommit, target)
+
+		result.Ahead, result.Behind, err = repository.CountDifferences(
+			ctx,
+			extractedCommit,
+			target,
+		)
+
 		finish("Commits counted", err)
+
 		if err != nil {
-			if code, handled := reportContextError(err, stderr); handled {
-				return code
-			}
-			fmt.Fprintf(stderr, "count commits: %v\n", err)
-			return exitFailure
+			return reportCountFailure(err, stderr)
 		}
 	}
+
 	if code, handled := reportContextError(ctx.Err(), stderr); handled {
 		return code
 	}
@@ -203,7 +208,14 @@ func (ui display) runPackage(
 				if code, handled := reportContextError(err, stderr); handled {
 					return code
 				}
-				fmt.Fprintf(stderr, "prepare package %q: %v\n", packageName, err)
+
+				fmt.Fprintf(
+					stderr,
+					"prepare package %q: %s\n",
+					packageName,
+					preparationDiagnostic(packageName),
+				)
+
 				return exitFailure
 			}
 		}
@@ -224,8 +236,20 @@ func (ui display) runPackage(
 	return exitSuccess
 }
 
-// reportPublishFailure preserves safe recovery diagnostics
-// without exposing underlying Git errors.
+// reportCountFailure reports a safe diagnostic without exposing
+// Git command output or sensitive repository information.
+func reportCountFailure(err error, stderr io.Writer) int {
+	if code, handled := reportContextError(err, stderr); handled {
+		return code
+	}
+
+	fmt.Fprintln(stderr, "unable to count commits")
+
+	return exitFailure
+}
+
+// reportPublishFailure preserves publication recovery diagnostics
+// while protecting underlying Git command and cleanup errors.
 func reportPublishFailure(err error, stderr io.Writer) int {
 	if diagnostic := publishRecoveryDiagnostic(err); diagnostic != nil {
 		code := exitFailure
@@ -242,8 +266,12 @@ func reportPublishFailure(err error, stderr io.Writer) int {
 		fmt.Fprintln(stderr, diagnostic)
 
 		var cleanupErr *git.CleanupError
+
 		if errors.As(err, &cleanupErr) {
-			fmt.Fprintln(stderr, "temporary reference cleanup failed")
+			fmt.Fprintln(
+				stderr,
+				"temporary reference cleanup failed",
+			)
 		}
 
 		return code
@@ -253,7 +281,26 @@ func reportPublishFailure(err error, stderr io.Writer) int {
 		return code
 	}
 
-	fmt.Fprintf(stderr, "publish: %v\n", err)
+	var cleanupErr *git.CleanupError
+	var commandErr *git.CommandError
+
+	switch {
+	case errors.As(err, &cleanupErr):
+		fmt.Fprintln(
+			stderr,
+			"publish: temporary reference cleanup failed",
+		)
+
+	case errors.As(err, &commandErr):
+		fmt.Fprintf(
+			stderr,
+			"publish: %s\n",
+			inspectionDiagnostic(err),
+		)
+
+	default:
+		fmt.Fprintf(stderr, "publish: %v\n", err)
+	}
 
 	return exitFailure
 }

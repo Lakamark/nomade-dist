@@ -1,0 +1,67 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Lakamark/nomade-dist/internal/git"
+)
+
+// inspectionDiagnostic returns a safe user-facing diagnostic
+// without exposing raw Git output or repository credentials.
+func inspectionDiagnostic(err error) string {
+	switch {
+	case errors.Is(err, git.ErrShallowRepository):
+		return git.ErrShallowRepository.Error()
+
+	case errors.Is(err, git.ErrSubtreeCacheMismatch):
+		return git.ErrSubtreeCacheMismatch.Error()
+
+	case errors.Is(err, git.ErrUnsupportedRemoteProtocol):
+		return git.ErrUnsupportedRemoteProtocol.Error()
+
+	case errors.Is(err, git.ErrInvalidRemote):
+		return git.ErrInvalidRemote.Error()
+
+	case errors.Is(err, git.ErrInvalidBranch):
+		return git.ErrInvalidBranch.Error()
+	}
+
+	var cleanupErr *git.CleanupError
+
+	if errors.As(err, &cleanupErr) {
+		return "inspection failed, temporary reference cleanup failed"
+	}
+
+	var commandErr *git.CommandError
+
+	if errors.As(err, &commandErr) {
+		switch commandErr.Command {
+		case "fetch":
+			return "unable to fetch the remote branch"
+
+		case "rev-parse":
+			return "unable to resolve a Git revision"
+
+		case "merge-base":
+			return "unable to compare Git histories"
+
+		case "subtree":
+			return "unable to extract the package history"
+		}
+	}
+
+	return "unable to inspect the package"
+}
+
+// preparationDiagnostic returns the expected preparation references
+// without exposing raw Git diagnostics or conflicting reference names.
+func preparationDiagnostic(packageName string) string {
+	return fmt.Sprintf(
+		"unable to create preparation references "+
+			"refs/nomadrelay/prepared/%s and "+
+			"refs/nomadrelay/preparation-meta/%s",
+		packageName,
+		packageName,
+	)
+}
