@@ -2,7 +2,9 @@
 
 | Package | Responsibility |
 |---|---|
-| `cmd/nomade-dist` | Parse arguments, handle signals, coordinate inspection and report results. |
+| `cmd/nomade-dist` | Start the executable and propagate the CLI exit code. |
+| `internal/cli` | Parse arguments, handle signals, coordinate commands and render results. |
+| `internal/workflow` | Coordinate package extraction, inspection, preparation and publication. |
 | `internal/config` | Read JSON, validate configuration and look up packages. |
 | `internal/distribution` | Define packages, compare histories and inspect distributions. |
 | `internal/git` | Execute Git commands, resolve revisions, extract and cache subtrees, fetch branches and clean up references. |

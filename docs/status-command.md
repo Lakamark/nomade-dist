@@ -461,19 +461,19 @@ signal resource cleanup and joined Git errors.
 Run the CLI test suite.
 
 ```sh
-go test -count=1 -shuffle=on -cover -timeout 180s ./cmd/nomade-dist
+go test -count=1 -shuffle=on -cover -timeout 180s ./internal/cli
 ```
 
 Run the status command tests independently.
 
 ```sh
-go test -count=1 -v -run '^TestRunStatus' ./cmd/nomade-dist
+go test -count=1 -v -run '^TestRunStatus' ./internal/cli
 ```
 
 Run context and signal handling tests.
 
 ```sh
-go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./cmd/nomade-dist
+go test -count=1 -v -run '^Test(ReportContextError|RunWithSignals)' ./internal/cli
 ```
 
 ## Current limitations

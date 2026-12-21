@@ -121,15 +121,15 @@ each working directory explicitly. To run up to four parallel tests
 within the CLI package, use the following command.
 
 ```sh
-go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./cmd/nomade-dist
+go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./internal/cli
 ```
 
 To focus on status behavior or context error reporting, run either
 of these commands.
 
 ```sh
-go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./cmd/nomade-dist
-go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./cmd/nomade-dist
+go test -count=1 -v -parallel 4 -timeout 60s -run '^TestRunStatus' ./internal/cli
+go test -count=1 -v -timeout 15s -run '^TestReportContextError' ./internal/cli
 ```
 
 ### Configuration tests
@@ -150,7 +150,7 @@ go test -count=1 -v -timeout 180s -run '^TestInspectorInspectRemote' ./internal/
 ### Shared fixture coverage
 
 ```sh
-go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./cmd/nomade-dist ./internal/git ./internal/distribution
+go test -count=1 -shuffle=on -timeout 180s '-coverpkg=./internal/testutil' ./internal/cli ./internal/git ./internal/distribution
 ```
 
 ### Package documentation
