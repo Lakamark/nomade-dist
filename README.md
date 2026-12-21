@@ -64,6 +64,56 @@ go vet ./...
 git diff --check
 ```
 
+### Run Linux tests from Windows
+
+Windows contributors can run the Linux test suite through WSL to
+reduce the overhead of Git-intensive integration tests.
+
+Requirements:
+
+- Windows PowerShell 5.1 or later
+- Go installed on Windows
+- WSL with an x86-64 Ubuntu distribution
+- Git installed inside Ubuntu
+
+Go does not need to be installed inside WSL.
+
+Run the complete test suite:
+
+```powershell
+.\scripts\test-linux.ps1
+```
+
+Run a specific package:
+
+```powershell
+.\scripts\test-linux.ps1 -Package ./internal/git
+```
+
+Run selected tests with verbose output:
+
+```powershell
+.\scripts\test-linux.ps1 `
+    -Package ./internal/git `
+    -Run '^TestPreparedTarget' `
+    -Verbose
+```
+
+Repeat tests with randomized execution order:
+
+```powershell
+.\scripts\test-linux.ps1 -Count 3 -Shuffle
+```
+
+The script cross-compiles Linux test binaries on Windows, executes
+them through WSL and removes temporary binaries after execution.
+
+It preserves package working directories and restores the original
+Go environment variables.
+
+Use native Windows tests to validate Windows-specific behavior.
+GitHub Actions continues to validate both Windows and Linux.
+
 ### CLI tests
 
 The integration tests use separate temporary repositories and pass
