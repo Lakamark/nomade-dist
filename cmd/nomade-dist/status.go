@@ -5,18 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
-	"time"
 
 	"github.com/Lakamark/nomade-dist/internal/config"
-	"github.com/Lakamark/nomade-dist/internal/distribution"
 	"github.com/Lakamark/nomade-dist/internal/git"
-	"github.com/Lakamark/nomade-dist/internal/workflow"
 )
 
 const configurationFile = "nomade-dist.json"
 
-// runPackage inspects one immutable extraction for status or preparation.
+// runPackage initializes and executes a single package command.
+//
+// The command owns its execution state and delegates package
+// operations to the workflow layer.
 func (ui display) runPackage(
 	ctx context.Context,
 	directory string,
@@ -25,253 +24,26 @@ func (ui display) runPackage(
 	stderr io.Writer,
 	opts options,
 ) int {
-	if code, handled := reportContextError(ctx.Err(), stderr); handled {
-		return code
-	}
-
-	start := time.Now()
-	if ui.rich {
-		fmt.Fprintln(stderr, "NomadeDist")
-	}
-
-	path := filepath.Join(directory, configurationFile)
-
-	finish := ui.startStep(ctx, stderr, "Loading configuration")
-	configuration, err := config.Load(path)
-	finish("Configuration loaded", err)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-
-		return exitFailure
-	}
-
-	finish = ui.startStep(ctx, stderr, "Resolving package")
-	pkg, err := configuration.Package(packageName)
-	finish("Package resolved", err)
-	if err != nil {
-		fmt.Fprintf(stderr, "%s: %q\n", err, packageName)
-
-		return exitFailure
-	}
-
-	repository := git.NewRepository(directory)
-	builder := workflow.NewPackageBuilder(repository)
-
-	finish = ui.startStep(ctx, stderr, "Extracting package")
-	extractedCommit, cached, err := builder.Extract(
-		ctx,
-		"HEAD",
-		pkg.Prefix(),
+	cmd := newPackageCommand(
+		ui,
+		directory,
+		packageName,
+		stdout,
+		stderr,
+		opts,
 	)
 
-	message := "Package extracted"
-
-	if cached {
-		message = "Package extracted from cache"
-	}
-
-	finish(message, err)
-
-	if err != nil {
-		if code, handled := reportContextError(err, stderr); handled {
-			return code
-		}
-
-		fmt.Fprintf(
-			stderr,
-			"extract package %q: %s\n",
-			packageName,
-			inspectionDiagnostic(err),
-		)
-
-		return exitFailure
-	}
-
-	snapshot := git.Preparation{
-		Name:   packageName,
-		Prefix: pkg.Prefix(),
-		Remote: pkg.Remote(),
-		Branch: pkg.Branch(),
-		Commit: extractedCommit,
-	}
-
-	var expected string
-
-	if opts.publish {
-		finish = ui.startStep(ctx, stderr, "Checking preparation")
-		expected, err = repository.PreparedTarget(ctx, snapshot)
-		if err == nil {
-			err = repository.CheckPublishDestination(ctx, pkg.Remote())
-		}
-		finish("Preparation checked", err)
-		if err != nil {
-			return reportPublishFailure(err, stderr)
-		}
-	}
-
-	finish = ui.startStep(ctx, stderr, "Inspecting distribution")
-	status, target, err := builder.Inspect(ctx, snapshot)
-
-	finish("Distribution inspected", err)
-
-	if err != nil {
-		if code, handled := reportContextError(err, stderr); handled {
-			return code
-		}
-
-		fmt.Fprintf(
-			stderr,
-			"inspect package %q: %s\n",
-			packageName,
-			inspectionDiagnostic(err),
-		)
-
-		return exitFailure
-	}
-
-	result := report{
-		Package: packageName,
-		Source:  pkg.Prefix(),
-		Remote:  remoteLabel(pkg.Remote()),
-		Branch:  pkg.Branch(),
-		Local:   extractedCommit,
-		Target:  target,
-		Cached:  cached,
-	}
-
-	if ui.rich || opts.json || opts.verbose {
-		finish = ui.startStep(ctx, stderr, "Counting commits")
-
-		result.Ahead, result.Behind, err = repository.CountDifferences(
-			ctx,
-			extractedCommit,
-			target,
-		)
-
-		finish("Commits counted", err)
-
-		if err != nil {
-			return reportCountFailure(err, stderr)
-		}
-	}
-
-	if code, handled := reportContextError(ctx.Err(), stderr); handled {
-		return code
-	}
-
-	if opts.publish {
-		err = builder.ValidatePublication(
-			ctx,
-			snapshot,
-			status,
-			target,
-			expected,
-		)
-		if err != nil {
-			return reportPublishFailure(err, stderr)
-		}
-
-		if opts.dryRun {
-			result.DryRun = true
-			result.Ref = "refs/nomadrelay/prepared/" + packageName
-		} else {
-			if !opts.yes {
-				if err := confirmPush(ctx, stderr, snapshot, target); err != nil {
-					return reportPublishFailure(err, stderr)
-				}
-			}
-			// A user may leave the confirmation prompt open while editing
-			// the configuration or committing a new source revision.
-			if err := recheckSource(ctx, repository, path, snapshot); err != nil {
-				return reportPublishFailure(err, stderr)
-			}
-
-			finish = ui.startStep(ctx, stderr, "Publishing and verifying")
-
-			err = builder.Publish(
-				ctx,
-				snapshot,
-				status,
-				target,
-				expected,
-			)
-
-			finish("Published and verified", err)
-
-			if err != nil {
-				return reportPublishFailure(err, stderr)
-			}
-
-			result.Pushed = true
-			result.Target = extractedCommit
-			result.Ahead, result.Behind = 0, 0
-		}
-	}
-
-	if opts.prepare {
-		preparing := status == distribution.UpdateAvailable
-
-		if preparing {
-			finish = ui.startStep(ctx, stderr, "Preparing local reference")
-		}
-
-		result.Ref, err = builder.Prepare(
-			ctx,
-			snapshot,
-			status,
-			target,
-		)
-
-		if preparing {
-			finish("Local reference prepared", err)
-		}
-
-		if err != nil {
-			if code, handled := reportContextError(err, stderr); handled {
-				return code
-			}
-
-			if !preparing {
-				fmt.Fprintf(stderr, "package %q: %v\n", packageName, err)
-
-				return exitFailure
-			}
-
-			fmt.Fprintf(
-				stderr,
-				"prepare package %q: %s\n",
-				packageName,
-				preparationDiagnostic(packageName),
-			)
-
-			return exitFailure
-		}
-	}
-
-	if opts.verbose {
-		fmt.Fprintf(stderr, "local=%s remote=%s cache_hit=%t ahead=%d behind=%d\n",
-			extractedCommit, result.Target, cached, result.Ahead, result.Behind)
-	}
-	if err := ui.render(stdout, opts, result, status, time.Since(start)); err != nil {
-		if result.Pushed {
-			fmt.Fprintf(stderr, "published and verified, but output failed: %v\n", err)
-		} else {
-			fmt.Fprintf(stderr, "write status: %v\n", err)
-		}
-		return exitFailure
-	}
-
-	return exitSuccess
+	return cmd.run(ctx)
 }
 
-// reportCountFailure reports a safe diagnostic without exposing
-// Git command output or sensitive repository information.
+// reportCountFailure reports commit comparison failures without
+// exposing raw Git output or repository information.
 func reportCountFailure(err error, stderr io.Writer) int {
 	if code, handled := reportContextError(err, stderr); handled {
 		return code
 	}
 
-	fmt.Fprintln(stderr, "unable to count commits")
+	writeDiagnostic(stderr, "unable to count commits")
 
 	return exitFailure
 }
@@ -279,30 +51,10 @@ func reportCountFailure(err error, stderr io.Writer) int {
 // reportPublishFailure preserves publication recovery diagnostics
 // while protecting underlying Git command and cleanup errors.
 func reportPublishFailure(err error, stderr io.Writer) int {
-	if diagnostic := publishRecoveryDiagnostic(err); diagnostic != nil {
-		code := exitFailure
+	diagnostic := publishRecoveryDiagnostic(err)
 
-		switch {
-		case hasContextError(err, context.Canceled):
-			fmt.Fprintln(stderr, "interrupted")
-			code = exitInterrupted
-
-		case hasContextError(err, context.DeadlineExceeded):
-			fmt.Fprintln(stderr, "deadline exceeded")
-		}
-
-		fmt.Fprintln(stderr, diagnostic)
-
-		var cleanupErr *git.CleanupError
-
-		if errors.As(err, &cleanupErr) {
-			fmt.Fprintln(
-				stderr,
-				"temporary reference cleanup failed",
-			)
-		}
-
-		return code
+	if diagnostic != nil {
+		return reportPublishRecovery(err, diagnostic, stderr)
 	}
 
 	if code, handled := reportContextError(err, stderr); handled {
@@ -314,25 +66,59 @@ func reportPublishFailure(err error, stderr io.Writer) int {
 
 	switch {
 	case errors.As(err, &cleanupErr):
-		fmt.Fprintln(
+		writeDiagnostic(
 			stderr,
 			"publish: temporary reference cleanup failed",
 		)
 
 	case errors.As(err, &commandErr):
-		fmt.Fprintf(
+		writeDiagnosticf(
 			stderr,
 			"publish: %s\n",
 			inspectionDiagnostic(err),
 		)
 
 	default:
-		fmt.Fprintf(stderr, "publish: %v\n", err)
+		writeDiagnosticf(stderr, "publish: %v\n", err)
 	}
 
 	return exitFailure
 }
 
+// reportPublishRecovery reports a publication failure that
+// requires explicit recovery guidance.
+//
+// Cancellation and cleanup failures are reported independently
+// from the publication outcome.
+func reportPublishRecovery(
+	err error,
+	diagnostic error,
+	stderr io.Writer,
+) int {
+	code := exitFailure
+
+	switch {
+	case hasContextError(err, context.Canceled):
+		writeDiagnostic(stderr, "interrupted")
+		code = exitInterrupted
+
+	case hasContextError(err, context.DeadlineExceeded):
+		writeDiagnostic(stderr, "deadline exceeded")
+	}
+
+	writeDiagnostic(stderr, diagnostic)
+
+	var cleanupErr *git.CleanupError
+
+	if errors.As(err, &cleanupErr) {
+		writeDiagnostic(stderr, "temporary reference cleanup failed")
+	}
+
+	return code
+}
+
+// publishRecoveryDiagnostic selects the public diagnostic
+// corresponding to a publication recovery condition.
 func publishRecoveryDiagnostic(err error) error {
 	switch {
 	case errors.Is(err, git.ErrPublishUncertain):
@@ -349,24 +135,45 @@ func publishRecoveryDiagnostic(err error) error {
 	}
 }
 
-func recheckSource(ctx context.Context, repo *git.Repository, path string, p git.Preparation) error {
-	cfg, err := config.Load(path)
+// recheckSource ensures that the approved package configuration
+// and extracted revision still match the current repository.
+//
+// A user may change the configuration or source history while
+// the publication confirmation prompt remains open.
+func recheckSource(
+	ctx context.Context,
+	repository *git.Repository,
+	path string,
+	snapshot git.Preparation,
+) error {
+	configuration, err := config.Load(path)
 	if err != nil {
 		return err
 	}
-	pkg, err := cfg.Package(p.Name)
+
+	pkg, err := configuration.Package(snapshot.Name)
 	if err != nil {
 		return err
 	}
-	if pkg.Remote() != p.Remote || pkg.Branch() != p.Branch || pkg.Prefix() != p.Prefix {
+
+	if pkg.Remote() != snapshot.Remote ||
+		pkg.Branch() != snapshot.Branch ||
+		pkg.Prefix() != snapshot.Prefix {
 		return fmt.Errorf("configuration changed during inspection")
 	}
-	id, err := repo.SplitSubtreeCached(ctx, "HEAD", p.Prefix)
+
+	commit, err := repository.SplitSubtreeCached(
+		ctx,
+		"HEAD",
+		snapshot.Prefix,
+	)
 	if err != nil {
 		return err
 	}
-	if id != p.Commit {
+
+	if commit != snapshot.Commit {
 		return fmt.Errorf("source changed during inspection")
 	}
+
 	return nil
 }

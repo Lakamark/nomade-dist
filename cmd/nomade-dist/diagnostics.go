@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
@@ -64,4 +65,19 @@ func preparationDiagnostic(packageName string) string {
 		packageName,
 		packageName,
 	)
+}
+
+// writeDiagnostic writes a best-effort diagnostic message.
+//
+// Diagnostic output failures must not override the original
+// command failure or alter its exit code.
+func writeDiagnostic(w io.Writer, args ...any) {
+	_, _ = fmt.Fprintln(w, args...)
+}
+
+// writeDiagnosticf writes a formatted diagnostic message.
+//
+// Diagnostic output failures are intentionally ignored.
+func writeDiagnosticf(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
 }
