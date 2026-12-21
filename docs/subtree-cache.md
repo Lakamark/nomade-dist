@@ -250,7 +250,7 @@ and expected extraction result.
 | Benchmark iterations per measurement | 1 |
 
 Each measurement used a fresh temporary repository clone with
-an empty NomadRelay subtree cache.
+an empty subtree extraction cache.
 
 Execution order alternated between implementations to reduce
 ordering bias.
