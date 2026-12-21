@@ -545,3 +545,217 @@ func TestSubtreeCacheAcceptsMatchingTree(t *testing.T) {
 		t.Fatalf("expected matching subtree, got %v", err)
 	}
 }
+
+// TestSubtreeCacheReadRejectsNonCommitReference verifies that
+// an existing cache reference pointing to a tree object cannot
+// be treated as a valid cached commit or a cache miss.
+func TestSubtreeCacheReadRejectsNonCommitReference(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD: %v", err)
+	}
+
+	// Resolve a tree object instead of a commit.
+	tree, err := repository.Run(
+		ctx,
+		"rev-parse",
+		"HEAD^{tree}",
+	)
+	if err != nil {
+		t.Fatalf("resolve tree: %v", err)
+	}
+
+	const prefix = "packages/core"
+
+	reference := subtreeCacheReference(revision, prefix)
+
+	// Simulate an invalid cache entry.
+	_, err = repository.Run(
+		ctx,
+		"update-ref",
+		"--no-deref",
+		reference,
+		tree,
+	)
+	if err != nil {
+		t.Fatalf("create invalid cache reference: %v", err)
+	}
+
+	commit, found, err := repository.readSubtreeCache(
+		ctx,
+		revision,
+		prefix,
+	)
+
+	if err == nil {
+		t.Fatal("expected invalid cache reference error")
+	}
+
+	if found {
+		t.Error("invalid cache entry reported as a cache hit")
+	}
+
+	if commit != "" {
+		t.Errorf("unexpected cached commit: %q", commit)
+	}
+
+	// Reading an invalid entry must not modify the reference.
+	actual, err := repository.Run(
+		ctx,
+		"rev-parse",
+		"--verify",
+		reference,
+	)
+	if err != nil {
+		t.Fatalf("read original cache reference: %v", err)
+	}
+
+	if actual != tree {
+		t.Fatal("cache lookup modified the invalid reference")
+	}
+}
+
+// TestSubtreeCacheWriteRejectsMissingCommit verifies that
+// a nonexistent commit cannot create a subtree cache entry.
+func TestSubtreeCacheWriteRejectsMissingCommit(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD: %v", err)
+	}
+
+	const prefix = "packages/core"
+
+	// Match the repository object format without assuming SHA-1.
+	missingCommit := strings.Repeat("f", len(revision))
+
+	err = repository.writeSubtreeCache(
+		ctx,
+		revision,
+		prefix,
+		missingCommit,
+	)
+
+	if err == nil {
+		t.Fatal("expected missing commit rejection")
+	}
+
+	// A rejected write must leave the cache empty.
+	commit, found, err := repository.readSubtreeCache(
+		ctx,
+		revision,
+		prefix,
+	)
+	if err != nil {
+		t.Fatalf("read cache after rejected write: %v", err)
+	}
+
+	if found {
+		t.Error("rejected write created a cache entry")
+	}
+
+	if commit != "" {
+		t.Errorf("unexpected cached commit: %q", commit)
+	}
+
+	// The source revision must remain unchanged.
+	head, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD after rejected write: %v", err)
+	}
+
+	if head != revision {
+		t.Fatal("rejected cache write modified HEAD")
+	}
+}
+
+// TestSubtreeCacheValidationPreservesResolutionErrors verifies
+// that invalid source paths and missing cached commits return
+// resolution errors instead of tree mismatch errors.
+func TestSubtreeCacheValidationPreservesResolutionErrors(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	stageTestFile(
+		t,
+		repository,
+		"packages/core/README.md",
+		"Core package",
+	)
+
+	createTestCommit(t, repository, "Add core package")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve source revision: %v", err)
+	}
+
+	missingCommit := strings.Repeat("f", len(revision))
+
+	tests := []struct {
+		name   string
+		prefix string
+		commit string
+	}{
+		{
+			name:   "missing source directory",
+			prefix: "packages/missing",
+			commit: revision,
+		},
+		{
+			name:   "missing cached commit",
+			prefix: "packages/core",
+			commit: missingCommit,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := repository.validateSubtreeCache(
+				ctx,
+				revision,
+				tt.prefix,
+				tt.commit,
+			)
+
+			if err == nil {
+				t.Fatal("expected a resolution error")
+			}
+
+			if errors.Is(err, ErrSubtreeCacheMismatch) {
+				t.Fatal("resolution error reported as tree mismatch")
+			}
+
+			var commandErr *CommandError
+
+			if !errors.As(err, &commandErr) {
+				t.Fatalf("expected Git command error, got %v", err)
+			}
+
+			// Validation must preserve the source revision.
+			head, err := repository.Head(ctx)
+			if err != nil {
+				t.Fatalf("resolve HEAD after validation: %v", err)
+			}
+
+			if head != revision {
+				t.Fatal("cache validation modified HEAD")
+			}
+		})
+	}
+}
