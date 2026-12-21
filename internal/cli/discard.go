@@ -25,7 +25,7 @@ func (ui display) runDiscard(
 	}
 
 	if ui.rich {
-		fmt.Fprintln(stderr, "NomadeDist")
+		writeDiagnostic(stderr, "NomadeDist")
 	}
 
 	repository := git.NewRepository(directory)
@@ -45,7 +45,7 @@ func (ui display) runDiscard(
 	}
 
 	if opts.verbose {
-		fmt.Fprintf(stderr, "discarded_commit=%s\n", commit)
+		writeDiagnosticf(stderr, "discarded_commit=%s\n", commit)
 	}
 
 	err = ui.writeDiscardResult(
@@ -55,7 +55,7 @@ func (ui display) runDiscard(
 		opts,
 	)
 	if err != nil {
-		fmt.Fprintln(
+		writeDiagnostic(
 			stderr,
 			"preparation discarded, but output failed",
 		)
@@ -78,16 +78,16 @@ func reportDiscardFailure(err error, stderr io.Writer) int {
 
 	switch {
 	case errors.As(err, &cleanupErr):
-		fmt.Fprintln(stderr, "discard: cleanup failed")
+		writeDiagnostic(stderr, "discard: cleanup failed")
 
 	case errors.As(err, &commandErr):
-		fmt.Fprintln(
+		writeDiagnostic(
 			stderr,
 			"discard: unable to access local preparation references",
 		)
 
 	default:
-		fmt.Fprintf(stderr, "discard: %v\n", err)
+		writeDiagnosticf(stderr, "discard: %v\n", err)
 	}
 
 	return exitFailure

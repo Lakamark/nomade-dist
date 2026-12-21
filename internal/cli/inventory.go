@@ -38,7 +38,7 @@ func (ui display) inventory(
 
 	cfg, err := config.Load(filepath.Join(dir, configurationFile))
 	if err != nil {
-		fmt.Fprintf(diag, "unable to load %s\n", configurationFile)
+		writeDiagnosticf(diag, "unable to load %s\n", configurationFile)
 		return exitFailure
 	}
 
@@ -49,7 +49,7 @@ func (ui display) inventory(
 	for i, name := range names {
 		pkg, packageErr := cfg.Package(name)
 		if packageErr != nil {
-			fmt.Fprintf(diag, "unable to resolve package %q\n", name)
+			writeDiagnosticf(diag, "unable to resolve package %q\n", name)
 			return exitFailure
 		}
 
@@ -80,7 +80,7 @@ func (ui display) inventory(
 			return code
 		}
 
-		fmt.Fprintf(diag, "read inventory: %s\n", inspectionDiagnostic(err))
+		writeDiagnosticf(diag, "read inventory: %s\n", inspectionDiagnostic(err))
 		return exitFailure
 	}
 
@@ -88,18 +88,18 @@ func (ui display) inventory(
 	code := exitSuccess
 	for _, row := range rows {
 		if row.Error != "" {
-			fmt.Fprintf(diag, "%s: %s\n", row.Package, row.Error)
+			writeDiagnosticf(diag, "%s: %s\n", row.Package, row.Error)
 			code = exitFailure
 		}
 	}
 
 	if err := writeInventory(out, opts, rows); err != nil {
-		fmt.Fprintln(diag, "unable to write inventory")
+		writeDiagnostic(diag, "unable to write inventory")
 		return exitFailure
 	}
 
 	if opts.verbose || ui.rich {
-		fmt.Fprintf(diag, "%d packages in %.2fs\n", len(rows), time.Since(start).Seconds())
+		writeDiagnosticf(diag, "%d packages in %.2fs\n", len(rows), time.Since(start).Seconds())
 	}
 
 	return code

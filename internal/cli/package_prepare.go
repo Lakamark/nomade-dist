@@ -6,29 +6,20 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
-// preparePackage delegates preparation eligibility and
-// reference creation to the package workflow.
+// preparePackage delegates preparation eligibility and reference
+// creation to the workflow.
+//
+// Progress is displayed only when an update is available.
 func (cmd *packageCommand) preparePackage(ctx context.Context) int {
-	if cmd.status != distribution.UpdateAvailable {
-		_, err := cmd.builder.Prepare(
+	var finish func(string, error)
+
+	if cmd.status == distribution.UpdateAvailable {
+		finish = cmd.ui.startStep(
 			ctx,
-			cmd.snapshot,
-			cmd.status,
-			cmd.result.Target,
+			cmd.stderr,
+			"Preparing local reference",
 		)
-
-		if err != nil {
-			return cmd.reportPreparationFailure(err)
-		}
-
-		return exitSuccess
 	}
-
-	finish := cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Preparing local reference",
-	)
 
 	reference, err := cmd.builder.Prepare(
 		ctx,
@@ -37,7 +28,9 @@ func (cmd *packageCommand) preparePackage(ctx context.Context) int {
 		cmd.result.Target,
 	)
 
-	finish("Local reference prepared", err)
+	if finish != nil {
+		finish("Local reference prepared", err)
+	}
 
 	if err != nil {
 		return cmd.reportPreparationFailure(err)
@@ -56,7 +49,12 @@ func (cmd *packageCommand) reportPreparationFailure(err error) int {
 	}
 
 	if cmd.status != distribution.UpdateAvailable {
-		writeDiagnosticf(cmd.stderr, "package %q: %v\n", cmd.name, err)
+		writeDiagnosticf(
+			cmd.stderr,
+			"package %q: %v\n",
+			cmd.name,
+			err,
+		)
 
 		return exitFailure
 	}

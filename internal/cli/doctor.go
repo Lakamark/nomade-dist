@@ -40,7 +40,7 @@ func (ui display) doctor(
 	}
 
 	if err := ui.writeDoctorResults(out, checks, opts); err != nil {
-		fmt.Fprintln(diag, "unable to write diagnostic results")
+		writeDiagnostic(diag, "unable to write diagnostic results")
 
 		return exitFailure
 	}

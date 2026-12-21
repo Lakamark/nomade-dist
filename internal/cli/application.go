@@ -89,7 +89,7 @@ func run(
 				case command == "list" || opts.all:
 					return ui.inventory(ctx, directory, stdout, stderr, opts)
 				case opts.publish && !opts.dryRun && !opts.yes && !canPrompt(stderr):
-					fmt.Fprintln(stderr, "publish requires an interactive terminal or --yes")
+					writeDiagnostic(stderr, "publish requires an interactive terminal or --yes")
 					return exitInvalidUsage
 				default:
 					return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
@@ -98,7 +98,7 @@ func run(
 		}
 	}
 
-	fmt.Fprintln(stderr, usageMessage)
+	writeDiagnostic(stderr, usageMessage)
 
 	return exitInvalidUsage
 }

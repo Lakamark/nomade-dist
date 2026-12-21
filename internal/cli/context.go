@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
@@ -16,11 +15,11 @@ func reportContextError(err error, stderr io.Writer) (int, bool) {
 
 	switch {
 	case hasContextError(err, context.Canceled):
-		fmt.Fprintln(stderr, "interrupted")
+		writeDiagnostic(stderr, "interrupted")
 		code = exitInterrupted
 
 	case hasContextError(err, context.DeadlineExceeded):
-		fmt.Fprintln(stderr, "deadline exceeded")
+		writeDiagnostic(stderr, "deadline exceeded")
 		code = exitFailure
 
 	default:
@@ -31,11 +30,11 @@ func reportContextError(err error, stderr io.Writer) (int, bool) {
 	diagnostics.collect(err)
 
 	if diagnostics.cleanup {
-		fmt.Fprintln(stderr, "temporary reference cleanup failed")
+		writeDiagnostic(stderr, "temporary reference cleanup failed")
 	}
 
 	if diagnostics.other {
-		fmt.Fprintln(stderr, "additional operation failed")
+		writeDiagnostic(stderr, "additional operation failed")
 	}
 
 	return code, true
