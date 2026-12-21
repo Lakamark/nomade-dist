@@ -3,11 +3,8 @@ package git
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 )
-
-var preparedMetadata = regexp.MustCompile(`^v1 [0-9a-f]{64} ([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // DiscardPreparation removes only a complete local pair and returns the
 // discarded commit. The source and destination may have changed since prepare.

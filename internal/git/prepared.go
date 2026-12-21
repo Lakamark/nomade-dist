@@ -10,6 +10,12 @@ import (
 
 var preparationName = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
+// preparedMetadata validates the versioned preparation metadata
+// format for SHA-1 and SHA-256 object IDs.
+var preparedMetadata = regexp.MustCompile(
+	`^v1 [0-9a-f]{64} ([0-9a-f]{40}|[0-9a-f]{64})$`,
+)
+
 const preparedNamespace = "refs/nomadrelay/prepared/"
 const metadataNamespace = "refs/nomadrelay/preparation-meta/"
 
@@ -63,24 +69,35 @@ func (r *Repository) PreparedTarget(ctx context.Context, p Preparation) (string,
 	if !preparationName.MatchString(p.Name) {
 		return "", fmt.Errorf("invalid preparation name %q", p.Name)
 	}
+
 	ref := preparedNamespace + p.Name
+
 	id, err := r.Run(ctx, "show-ref", "--verify", "--hash", ref)
 	if err != nil {
 		return "", fmt.Errorf("read preparation %s: %w", ref, err)
 	}
+
 	if id != p.Commit {
 		return "", fmt.Errorf("prepared commit differs from the current extraction")
 	}
+
 	blob, err := r.Run(ctx, "show-ref", "--verify", "--hash", metadataNamespace+p.Name)
 	if err != nil {
 		return "", fmt.Errorf("locate preparation metadata: %w", err)
 	}
+
 	data, err := r.Run(ctx, "cat-file", "blob", blob)
 	if err != nil {
 		return "", fmt.Errorf("read preparation metadata: %w", err)
 	}
+
+	if !preparedMetadata.MatchString(data) {
+		return "", fmt.Errorf("invalid preparation metadata for %q", p.Name)
+	}
+
 	fields := strings.Fields(data)
-	if len(fields) != 3 || fields[0] != "v1" || fields[1] != p.fingerprint() {
+
+	if fields[1] != p.fingerprint() {
 		return "", fmt.Errorf("invalid metadata or changed package configuration")
 	}
 
