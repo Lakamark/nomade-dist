@@ -9,6 +9,7 @@
 | `internal/distribution` | Define packages, compare histories and inspect distributions. |
 | `internal/git` | Execute Git commands, resolve revisions, extract and cache subtrees, fetch branches and clean up references. |
 | `internal/testutil` | Provide shared Git fixtures and test helpers. |
+| `internal/job` | Manage external process execution, Windows Job Object isolation, cancellation and process termination synchronization. |
 
 The configuration loader builds package definitions through
 `distribution.NewPackage`. The distribution inspector defines its

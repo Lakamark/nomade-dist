@@ -2,7 +2,10 @@ package git
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -757,5 +760,290 @@ func TestSubtreeCacheValidationPreservesResolutionErrors(t *testing.T) {
 				t.Fatal("cache validation modified HEAD")
 			}
 		})
+	}
+}
+
+// TestSubtreeCacheWritePreservesInvalidExistingReference verifies
+// that a conflicting invalid cache entry is never overwritten.
+//
+// Both the original write failure and the subsequent read failure
+// must remain available to the caller.
+func TestSubtreeCacheWritePreservesInvalidExistingReference(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD: %v", err)
+	}
+
+	tree, err := repository.Run(
+		ctx,
+		"rev-parse",
+		"HEAD^{tree}",
+	)
+	if err != nil {
+		t.Fatalf("resolve tree: %v", err)
+	}
+
+	const prefix = "packages/core"
+
+	reference := subtreeCacheReference(revision, prefix)
+
+	// Install an existing cache entry pointing to a tree.
+	_, err = repository.Run(
+		ctx,
+		"update-ref",
+		"--no-deref",
+		reference,
+		tree,
+	)
+	if err != nil {
+		t.Fatalf("create invalid cache entry: %v", err)
+	}
+
+	// Attempt to replace the existing entry with a valid commit.
+	err = repository.writeSubtreeCache(
+		ctx,
+		revision,
+		prefix,
+		revision,
+	)
+
+	if err == nil {
+		t.Fatal("expected conflicting cache write failure")
+	}
+
+	// Verify that both Git failures remain accessible.
+	var joined interface {
+		Unwrap() []error
+	}
+
+	if !errors.As(err, &joined) {
+		t.Fatalf("expected joined errors, got %v", err)
+	}
+
+	failures := joined.Unwrap()
+
+	if len(failures) != 2 {
+		t.Fatalf(
+			"expected two errors, got %d",
+			len(failures),
+		)
+	}
+
+	expectedCommands := []string{
+		"update-ref",
+		"rev-parse",
+	}
+
+	for i, failure := range failures {
+		var commandErr *CommandError
+
+		if !errors.As(failure, &commandErr) {
+			t.Fatalf("expected Git command error, got %v", failure)
+		}
+
+		if commandErr.Command != expectedCommands[i] {
+			t.Errorf(
+				"expected command %q, got %q",
+				expectedCommands[i],
+				commandErr.Command,
+			)
+		}
+	}
+
+	// The conflicting entry must remain untouched.
+	actual, err := repository.Run(
+		ctx,
+		"rev-parse",
+		"--verify",
+		reference,
+	)
+	if err != nil {
+		t.Fatalf("read existing cache reference: %v", err)
+	}
+
+	if actual != tree {
+		t.Fatal("conflicting cache entry was overwritten")
+	}
+}
+
+// TestSubtreeCacheWritePreservesCancellation verifies that
+// cancellation during an active Git reference update preserves
+// the context error and leaves the cache unchanged.
+func TestSubtreeCacheWritePreservesCancellation(t *testing.T) {
+	isolateGitConfig(t)
+
+	// Use file-backed references for deterministic lock contention.
+	t.Setenv("GIT_DEFAULT_REF_FORMAT", "files")
+
+	ctx := context.Background()
+	repository := newTestRepository(t)
+
+	createTestCommit(t, repository, "Initial commit")
+
+	revision, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD: %v", err)
+	}
+
+	const prefix = "packages/core"
+
+	reference := subtreeCacheReference(revision, prefix)
+
+	// Keep Git waiting for the reference lock long enough
+	// to observe and cancel the update operation.
+	_, err = repository.Run(
+		ctx,
+		"config",
+		"core.filesRefLockTimeout",
+		"30000",
+	)
+	if err != nil {
+		t.Fatalf("configure reference lock timeout: %v", err)
+	}
+
+	lockPath := filepath.Join(
+		repository.directory,
+		".git",
+		filepath.FromSlash(reference)+".lock",
+	)
+
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0700); err != nil {
+		t.Fatalf("create lock directory: %v", err)
+	}
+
+	if err := os.WriteFile(lockPath, nil, 0600); err != nil {
+		t.Fatalf("create reference lock: %v", err)
+	}
+
+	traceFile := filepath.Join(t.TempDir(), "cache-write.json")
+
+	t.Setenv("GIT_TRACE2_EVENT", filepath.ToSlash(traceFile))
+
+	writeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	result := make(chan error, 1)
+
+	go func() {
+		result <- repository.writeSubtreeCache(
+			writeCtx,
+			revision,
+			prefix,
+			revision,
+		)
+	}()
+
+	// Wait until Git starts update-ref before canceling.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	var inspectProcess func()
+
+waitForUpdate:
+	for {
+		select {
+		case err := <-result:
+			t.Fatalf("cache write completed before cancellation: %v", err)
+
+		case <-timeout.C:
+			cancel()
+			<-result
+			t.Fatal("timed out waiting for git update-ref")
+
+		case <-ticker.C:
+			data, err := os.ReadFile(traceFile)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+
+				cancel()
+				<-result
+				t.Fatalf("read Git trace: %v", err)
+			}
+
+			for _, line := range strings.Split(string(data), "\n") {
+				var event gitTraceEvent
+
+				// Trace events may still be in the process of being written.
+				if json.Unmarshal([]byte(line), &event) != nil {
+					continue
+				}
+
+				if event.Event == "start" &&
+					len(event.Argv) >= 4 &&
+					event.Argv[1] == "update-ref" &&
+					event.Argv[3] == reference {
+
+					inspectProcess = observeGitProcess(t, event.SID)
+
+					break waitForUpdate
+				}
+			}
+		}
+	}
+
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation, got %v", err)
+		}
+
+		var commandErr *CommandError
+
+		if !errors.As(err, &commandErr) {
+			t.Fatalf("expected Git command error, got %v", err)
+		}
+
+		if commandErr.Command != "update-ref" {
+			t.Fatalf(
+				"expected update-ref cancellation, got %q",
+				commandErr.Command,
+			)
+		}
+
+	case <-time.After(5 * time.Second):
+		t.Fatal("cache write did not respond to cancellation")
+	}
+
+	// Verify whether the actual Git process survived cancellation.
+	inspectProcess()
+
+	// Release the artificial lock before verifying repository state.
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatalf("remove reference lock: %v", err)
+	}
+
+	commit, found, err := repository.readSubtreeCache(
+		ctx,
+		revision,
+		prefix,
+	)
+	if err != nil {
+		t.Fatalf("read cache after cancellation: %v", err)
+	}
+
+	if found || commit != "" {
+		t.Fatal("canceled write created a cache entry")
+	}
+
+	head, err := repository.Head(ctx)
+	if err != nil {
+		t.Fatalf("resolve HEAD after cancellation: %v", err)
+	}
+
+	if head != revision {
+		t.Fatal("canceled cache write modified HEAD")
 	}
 }
