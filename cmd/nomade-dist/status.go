@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -223,13 +224,54 @@ func (ui display) runPackage(
 	return exitSuccess
 }
 
-// reportPublishFailure keeps interruption diagnostics consistent with status.
+// reportPublishFailure preserves safe recovery diagnostics
+// without exposing underlying Git errors.
 func reportPublishFailure(err error, stderr io.Writer) int {
+	if diagnostic := publishRecoveryDiagnostic(err); diagnostic != nil {
+		code := exitFailure
+
+		switch {
+		case hasContextError(err, context.Canceled):
+			fmt.Fprintln(stderr, "interrupted")
+			code = exitInterrupted
+
+		case hasContextError(err, context.DeadlineExceeded):
+			fmt.Fprintln(stderr, "deadline exceeded")
+		}
+
+		fmt.Fprintln(stderr, diagnostic)
+
+		var cleanupErr *git.CleanupError
+		if errors.As(err, &cleanupErr) {
+			fmt.Fprintln(stderr, "temporary reference cleanup failed")
+		}
+
+		return code
+	}
+
 	if code, handled := reportContextError(err, stderr); handled {
 		return code
 	}
+
 	fmt.Fprintf(stderr, "publish: %v\n", err)
+
 	return exitFailure
+}
+
+func publishRecoveryDiagnostic(err error) error {
+	switch {
+	case errors.Is(err, git.ErrPublishUncertain):
+		return git.ErrPublishUncertain
+
+	case errors.Is(err, git.ErrPublishVerificationFailed):
+		return git.ErrPublishVerificationFailed
+
+	case errors.Is(err, git.ErrPublishCleanupFailed):
+		return git.ErrPublishCleanupFailed
+
+	default:
+		return nil
+	}
 }
 
 func recheckSource(ctx context.Context, repo *git.Repository, path string, p git.Preparation) error {

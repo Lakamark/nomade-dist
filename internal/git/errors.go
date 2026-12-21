@@ -30,4 +30,22 @@ var (
 
 	// ErrUnsupportedRemoteProtocol indicates a disallowed Git transport.
 	ErrUnsupportedRemoteProtocol = errors.New("unsupported git remote protocol")
+
+	// ErrPublishVerificationFailed indicates that the push completed
+	// but the remote state could not be verified.
+	ErrPublishVerificationFailed = errors.New(
+		"push completed, remote verification failed",
+	)
+
+	// ErrPublishUncertain indicates that the push failed or was
+	// interrupted and the remote state must be verified before retrying.
+	ErrPublishUncertain = errors.New(
+		"push failed or interrupted, verify remote before retrying",
+	)
+
+	// ErrPublishCleanupFailed indicates that publication succeeded
+	// and was verified, but local preparation cleanup failed.
+	ErrPublishCleanupFailed = errors.New(
+		"published and verified but local cleanup failed",
+	)
 )

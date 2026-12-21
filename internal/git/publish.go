@@ -68,18 +68,18 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
 		"--force-with-lease="+ref+":"+expected, "--", alias, p.Commit+":"+ref)
 	if err != nil {
-		return fmt.Errorf("push failed or interrupted, verify remote before retrying: %w", err)
+		return fmt.Errorf("%w: %w", ErrPublishUncertain, err)
 	}
 
 	actual, err := r.FetchBranch(ctx, p.Remote, p.Branch)
 	if err != nil {
-		return fmt.Errorf("push completed, remote verification failed: %w", err)
+		return fmt.Errorf("%w: %w", ErrPublishVerificationFailed, err)
 	}
 	if actual != p.Commit {
 		return fmt.Errorf("push completed but remote tip differs, preparation retained")
 	}
 	if err := pair("delete"); err != nil {
-		return fmt.Errorf("published and verified but local cleanup failed: %w", err)
+		return fmt.Errorf("%w: %w", ErrPublishCleanupFailed, err)
 	}
 	return nil
 }
