@@ -3,10 +3,13 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
@@ -34,22 +37,71 @@ func confirmPush(ctx context.Context, w io.Writer, p git.Preparation, target str
 	if err != nil {
 		return err
 	}
-	return readConsent(ctx, os.Stdin)
+
+	err = readConsent(ctx, os.Stdin)
+
+	if errors.Is(err, io.EOF) {
+		// On Windows, console reads may return EOF before
+		// the interrupt signal reaches the Go runtime.
+		if runtime.GOOS == "windows" {
+			return resolveConsentEOF(ctx)
+		}
+
+		return fmt.Errorf("publication canceled")
+	}
+
+	return err
 }
 
 func readConsent(ctx context.Context, in io.Reader) error {
-	answer := make(chan bool, 1)
+	result := make(chan error, 1)
+
 	go func() {
 		line, err := bufio.NewReader(in).ReadString('\n')
-		answer <- err == nil && strings.TrimSpace(line) == "yes"
+
+		if err != nil {
+			result <- err
+			return
+		}
+
+		if strings.TrimSpace(line) != "yes" {
+			result <- fmt.Errorf("publication canceled")
+			return
+		}
+
+		result <- nil
 	}()
+
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case yes := <-answer:
-		if !yes {
-			return fmt.Errorf("publication canceled")
+
+	case err := <-result:
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
 		}
+
+		return err
+	}
+}
+
+// resolveConsentEOF allows a pending console interrupt to reach
+// the context before treating EOF as a declined publication.
+func resolveConsentEOF(ctx context.Context) error {
+	const interruptGracePeriod = 100 * time.Millisecond
+
+	timer := time.NewTimer(interruptGracePeriod)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
 		return ctx.Err()
+
+	case <-timer.C:
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		return fmt.Errorf("publication canceled")
 	}
 }
