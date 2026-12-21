@@ -8,7 +8,14 @@ import (
 	"strings"
 )
 
-var preparationName = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+const (
+	preparedNamespace = "refs/nomadrelay/prepared/"
+	metadataNamespace = "refs/nomadrelay/preparation-meta/"
+)
+
+var preparationName = regexp.MustCompile(
+	`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`,
+)
 
 // preparedMetadata validates the versioned preparation metadata
 // format for SHA-1 and SHA-256 object IDs.
@@ -16,10 +23,8 @@ var preparedMetadata = regexp.MustCompile(
 	`^v1 [0-9a-f]{64} ([0-9a-f]{40}|[0-9a-f]{64})$`,
 )
 
-const preparedNamespace = "refs/nomadrelay/prepared/"
-const metadataNamespace = "refs/nomadrelay/preparation-meta/"
-
-// Preparation binds the extracted revision to the exact configured destination.
+// Preparation binds the extracted revision to the exact
+// configured destination.
 type Preparation struct {
 	Name   string
 	Prefix string
@@ -29,76 +34,119 @@ type Preparation struct {
 }
 
 func (p Preparation) fingerprint() string {
-	fields := []string{p.Name, p.Prefix, p.Remote, p.Branch, p.Commit}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(fields, "\x00"))))
+	fields := []string{
+		p.Name,
+		p.Prefix,
+		p.Remote,
+		p.Branch,
+		p.Commit,
+	}
+
+	data := strings.Join(fields, "\x00")
+	digest := sha256.Sum256([]byte(data))
+
+	return fmt.Sprintf("%x", digest)
 }
 
-// CreatePreparedRef creates both refs or neither. Only resolved IDs and
-// validated names may enter the line-oriented update-ref transaction.
-func (r *Repository) CreatePreparedRef(ctx context.Context, p Preparation, target string) (string, error) {
-	if !preparationName.MatchString(p.Name) {
-		return "", fmt.Errorf("invalid preparation name %q", p.Name)
+// CreatePreparedRef creates both preparation references atomically.
+// Only validated names and resolved commit IDs enter the transaction.
+func (r *Repository) CreatePreparedRef(
+	ctx context.Context,
+	preparation Preparation,
+	target string,
+) (string, error) {
+	if !preparationName.MatchString(preparation.Name) {
+		return "", fmt.Errorf(
+			"invalid preparation name %q",
+			preparation.Name,
+		)
 	}
-	for _, id := range []string{p.Commit, target} {
+
+	for _, id := range []string{preparation.Commit, target} {
 		resolved, err := r.ResolveCommit(ctx, id)
 		if err != nil {
 			return "", err
 		}
+
 		if resolved != id {
-			return "", fmt.Errorf("expected a full commit ID for %s", p.Name)
+			return "", fmt.Errorf(
+				"expected a full commit ID for %s",
+				preparation.Name,
+			)
 		}
 	}
 
-	data := "v1 " + p.fingerprint() + " " + target
-	blob, err := r.runWithInput(ctx, nil, data, "hash-object", "-w", "--stdin")
+	metadata := "v1 " + preparation.fingerprint() + " " + target
+
+	blob, err := r.runWithInput(
+		ctx,
+		nil,
+		metadata,
+		"hash-object",
+		"-w",
+		"--stdin",
+	)
 	if err != nil {
 		return "", err
 	}
-	ref := preparedNamespace + p.Name
-	transaction := fmt.Sprintf("create %s %s\ncreate %s %s\n", ref, p.Commit, metadataNamespace+p.Name, blob)
-	_, err = r.runWithInput(ctx, nil, transaction, "update-ref", "--no-deref", "--stdin")
+
+	preparedRef := preparedNamespace + preparation.Name
+	metadataRef := metadataNamespace + preparation.Name
+
+	transaction := fmt.Sprintf(
+		"create %s %s\ncreate %s %s\n",
+		preparedRef,
+		preparation.Commit,
+		metadataRef,
+		blob,
+	)
+
+	_, err = r.runWithInput(
+		ctx,
+		nil,
+		transaction,
+		"update-ref",
+		"--no-deref",
+		"--stdin",
+	)
 	if err != nil {
-		return "", fmt.Errorf("create %s: %w", ref, err)
+		return "", fmt.Errorf("create %s: %w", preparedRef, err)
 	}
 
-	return ref, nil
+	return preparedRef, nil
 }
 
 // PreparedTarget checks the local snapshot before any remote access.
-func (r *Repository) PreparedTarget(ctx context.Context, p Preparation) (string, error) {
-	if !preparationName.MatchString(p.Name) {
-		return "", fmt.Errorf("invalid preparation name %q", p.Name)
-	}
-
-	ref := preparedNamespace + p.Name
-
-	id, err := r.Run(ctx, "show-ref", "--verify", "--hash", ref)
+func (r *Repository) PreparedTarget(
+	ctx context.Context,
+	preparation Preparation,
+) (string, error) {
+	references, err := r.readPreparationRefs(ctx, preparation.Name)
 	if err != nil {
-		return "", fmt.Errorf("read preparation %s: %w", ref, err)
+		return "", fmt.Errorf("read preparation: %w", err)
 	}
 
-	if id != p.Commit {
-		return "", fmt.Errorf("prepared commit differs from the current extraction")
+	if references.commit != preparation.Commit {
+		return "", fmt.Errorf(
+			"prepared commit differs from the current extraction",
+		)
 	}
 
-	blob, err := r.Run(ctx, "show-ref", "--verify", "--hash", metadataNamespace+p.Name)
+	metadata, err := r.readPreparationMetadata(
+		ctx,
+		preparation.Name,
+		references.blob,
+	)
 	if err != nil {
-		return "", fmt.Errorf("locate preparation metadata: %w", err)
+		return "", err
 	}
 
-	data, err := r.Run(ctx, "cat-file", "blob", blob)
-	if err != nil {
-		return "", fmt.Errorf("read preparation metadata: %w", err)
-	}
+	fields := strings.Fields(metadata)
 
-	if !preparedMetadata.MatchString(data) {
-		return "", fmt.Errorf("invalid preparation metadata for %q", p.Name)
-	}
-
-	fields := strings.Fields(data)
-
-	if fields[1] != p.fingerprint() {
-		return "", fmt.Errorf("invalid metadata or changed package configuration")
+	if fields[1] != preparation.fingerprint() {
+		return "", fmt.Errorf(
+			"invalid metadata or changed package configuration",
+		)
 	}
 
 	return fields[2], nil
