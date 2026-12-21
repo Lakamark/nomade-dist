@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,16 @@ import (
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
+
+// failingOutputWriter simulates an output stream that
+// consistently fails to write data.
+type failingOutputWriter struct {
+	err error
+}
+
+func (w failingOutputWriter) Write(_ []byte) (int, error) {
+	return 0, w.err
+}
 
 func TestStatusOptions(t *testing.T) {
 	t.Parallel()
@@ -180,5 +191,81 @@ func TestInteractiveStatusWorkflow(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q from %q", want, out.String())
 		}
+	}
+}
+
+// TestRenderPropagatesWriteErrors verifies that rendering failures
+// are returned to the caller for every supported output format.
+func TestRenderPropagatesWriteErrors(t *testing.T) {
+	t.Parallel()
+
+	writeErr := errors.New("simulated output failure")
+
+	tests := []struct {
+		name   string
+		ui     display
+		opts   options
+		result report
+	}{
+		{
+			name:   "plain status",
+			result: report{Package: "core"},
+		},
+		{
+			name: "plain preparation",
+			result: report{
+				Package: "core",
+				Ref:     "refs/nomadrelay/prepared/core",
+			},
+		},
+		{
+			name: "plain dry run",
+			result: report{
+				Package: "core",
+				Local:   "abcdef1234567890",
+				Branch:  "main",
+				DryRun:  true,
+			},
+		},
+		{
+			name:   "JSON",
+			opts:   options{json: true},
+			result: report{Package: "core"},
+		},
+		{
+			name:   "rich status",
+			ui:     display{rich: true},
+			result: report{Package: "core"},
+		},
+		{
+			name: "rich publication",
+			ui:   display{rich: true},
+			result: report{
+				Package: "core",
+				Pushed:  true,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := tt.ui.render(
+				failingOutputWriter{err: writeErr},
+				tt.opts,
+				tt.result,
+				distribution.UpdateAvailable,
+				time.Second,
+			)
+
+			if !errors.Is(err, writeErr) {
+				t.Fatalf(
+					"expected write error %v, got %v",
+					writeErr,
+					err,
+				)
+			}
+		})
 	}
 }
