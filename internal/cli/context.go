@@ -8,6 +8,14 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
+// additionalDiagnostics records safe diagnostic categories
+// without retaining sensitive error messages.
+type additionalDiagnostics struct {
+	cleanup      bool
+	other        bool
+	fetchTimeout bool
+}
+
 // reportContextError reports cancellation and deadline errors
 // without exposing raw Git or cleanup diagnostics.
 func reportContextError(err error, stderr io.Writer) (int, bool) {
@@ -15,11 +23,9 @@ func reportContextError(err error, stderr io.Writer) (int, bool) {
 
 	switch {
 	case hasContextError(err, context.Canceled):
-		writeDiagnostic(stderr, "interrupted")
 		code = exitInterrupted
 
 	case hasContextError(err, context.DeadlineExceeded):
-		writeDiagnostic(stderr, "deadline exceeded")
 		code = exitFailure
 
 	default:
@@ -28,6 +34,18 @@ func reportContextError(err error, stderr io.Writer) (int, bool) {
 
 	diagnostics := additionalDiagnostics{}
 	diagnostics.collect(err)
+
+	switch {
+	case code == exitInterrupted:
+		writeDiagnostic(stderr, "interrupted")
+
+	case diagnostics.fetchTimeout:
+		writeDiagnostic(stderr, fetchTimeoutMessage)
+		writeDiagnostic(stderr, fetchTimeoutAdvice)
+
+	default:
+		writeDiagnostic(stderr, "deadline exceeded")
+	}
 
 	if diagnostics.cleanup {
 		writeDiagnostic(stderr, "temporary reference cleanup failed")
@@ -73,13 +91,6 @@ func hasContextError(err error, target error) bool {
 	return errors.Is(err, target)
 }
 
-// additionalDiagnostics records safe diagnostic categories
-// without retaining sensitive error messages.
-type additionalDiagnostics struct {
-	cleanup bool
-	other   bool
-}
-
 // collect identifies additional failures without exposing
 // their underlying diagnostic messages.
 func (d *additionalDiagnostics) collect(err error) {
@@ -93,8 +104,14 @@ func (d *additionalDiagnostics) collect(err error) {
 	case *git.CommandError:
 		// An interrupted Git command may contain both a context
 		// error and an exit status for the same failure.
-		if !hasContextError(e, context.Canceled) &&
-			!hasContextError(e, context.DeadlineExceeded) {
+		canceled := hasContextError(e, context.Canceled)
+		expired := hasContextError(e, context.DeadlineExceeded)
+
+		if e.Command == "fetch" && expired && !canceled {
+			d.fetchTimeout = true
+		}
+
+		if !canceled && !expired {
 			d.other = true
 		}
 

@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -266,6 +267,142 @@ func TestPreparedMetadataFormat(t *testing.T) {
 			if actual != tt.valid {
 				t.Fatalf("expected valid=%t, got %t", tt.valid, actual)
 			}
+		})
+	}
+}
+
+// TestCreatePreparedRefClassifiesExistingPreparation verifies that
+// only an identical, valid preparation produces ErrAlreadyPrepared.
+func TestCreatePreparedRefClassifiesExistingPreparation(t *testing.T) {
+	tests := []struct {
+		name        string
+		change      string
+		wantAlready bool
+	}{
+		{
+			name:        "identical preparation",
+			wantAlready: true,
+		},
+		{
+			name:   "different commit",
+			change: "commit",
+		},
+		{
+			name:   "different destination target",
+			change: "target",
+		},
+		{
+			name:   "different configuration",
+			change: "branch",
+		},
+		{
+			name:   "missing metadata",
+			change: "missing-metadata",
+		},
+		{
+			name:   "invalid metadata",
+			change: "invalid-metadata",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repository, preparation := newSymbolicPreparationFixture(t)
+			ctx := context.Background()
+
+			target := preparation.Commit
+			metadataRef := PreparationMetadataNamespace + preparation.Name
+
+			switch tt.change {
+			case "":
+				// Keep the original preparation unchanged.
+
+			case "commit", "target":
+				stageTestFile(t, repository, "logger.txt", "Version 2")
+				createTestCommit(t, repository, "Update logger")
+
+				head, err := repository.Head(ctx)
+				if err != nil {
+					t.Fatalf("resolve updated HEAD: %v", err)
+				}
+
+				if tt.change == "commit" {
+					preparation.Commit = head
+				} else {
+					target = head
+				}
+
+			case "branch":
+				preparation.Branch = "alternate"
+
+			case "missing-metadata":
+				_, err := repository.Run(
+					ctx,
+					"update-ref",
+					"--no-deref",
+					"-d",
+					metadataRef,
+				)
+				if err != nil {
+					t.Fatalf("remove metadata reference: %v", err)
+				}
+
+			case "invalid-metadata":
+				blob, err := repository.runWithInput(
+					ctx,
+					nil,
+					"invalid metadata",
+					"hash-object",
+					"-w",
+					"--stdin",
+				)
+				if err != nil {
+					t.Fatalf("create invalid metadata blob: %v", err)
+				}
+
+				_, err = repository.Run(
+					ctx,
+					"update-ref",
+					"--no-deref",
+					metadataRef,
+					blob,
+				)
+				if err != nil {
+					t.Fatalf("replace metadata reference: %v", err)
+				}
+
+			default:
+				t.Fatalf("unknown test change %q", tt.change)
+			}
+
+			before := snapshotReferences(t, repository)
+
+			ref, err := repository.CreatePreparedRef(
+				ctx,
+				preparation,
+				target,
+			)
+
+			if err == nil {
+				t.Fatal("expected preparation creation to fail")
+			}
+
+			if ref != "" {
+				t.Errorf("unexpected reference returned: %q", ref)
+			}
+
+			already := errors.Is(err, ErrAlreadyPrepared)
+
+			if already != tt.wantAlready {
+				t.Errorf(
+					"expected ErrAlreadyPrepared=%t, got %t: %v",
+					tt.wantAlready,
+					already,
+					err,
+				)
+			}
+
+			assertReferencesUnchanged(t, repository, before)
 		})
 	}
 }

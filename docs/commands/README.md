@@ -13,6 +13,46 @@
 The examples use the [NomadRelay Core mapping](../../nomade-dist.example.json).
 Substitute your own package ID.
 
+## Argument diagnostics
+
+NomadeDist provides specific diagnostics for common command-line
+errors, including missing package names, unknown commands,
+unknown options, conflicting options and unsupported options.
+
+Invalid command-line arguments return exit code `2`.
+
+Diagnostics are written to standard error. Unrecognized arguments
+may be omitted from diagnostic messages to reduce accidental
+disclosure of sensitive values and terminal control sequences.
+
+Use `nomade-dist --help` to list available commands or
+`nomade-dist <command> --help` for command-specific usage.
+
+## Network timeouts
+
+Git network operations use independent default timeouts.
+
+| Operation | Default timeout |
+|---|---:|
+| Fetch a remote branch | 30 seconds |
+| Push a prepared commit | 120 seconds |
+| Fetch after publication | 30 seconds |
+| Clean up temporary fetch references | 5 seconds |
+
+These limits apply individually to each operation.
+Local subtree extraction and interactive confirmation are
+outside the dedicated network timeouts.
+
+A network timeout returns exit code `1`.
+A recognized user interruption returns exit code `130`.
+
+A failed publication may have already updated the remote branch.
+Always inspect the destination before retrying.
+
+See [Remote inspection](../remote-inspection.md) and
+[Publication recovery](../publish.md#results-and-recovery)
+for details.
+
 ## Local checks
 
 Use `nomade-dist --help` to list commands and append `--help` to
@@ -136,6 +176,15 @@ git show --stat refs/nomadrelay/prepared/core
 An up-to-date package needs no preparation. A distribution that is
 ahead, diverged or unrelated stops preparation with exit code 1.
 The five successful inspection results above apply to `status` only.
+
+When an update is available and a matching preparation already
+exists, NomadeDist reports an error and preserves the existing
+preparation and metadata.
+
+Review the prepared commit before deciding whether to publish
+or discard it. Discarding a preparation requires an explicit
+command.
+
 See [Local preparation](../prepare-command.md) for exit codes,
 output formats and how to inspect or discard a preparation.
 
@@ -174,6 +223,16 @@ For unattended publication, `--yes` explicitly authorizes the push.
 The CLI checks ancestry, requires the exact prepared remote tip and
 verifies the new tip before deleting the local preparation.
 If interrupted, inspect both repositories before attempting recovery.
+
+If a push times out, the remote branch may already have been
+updated. If remote verification times out after a successful
+push, the resulting remote branch tip remains unconfirmed.
+
+In both cases, NomadeDist retains the local preparation and
+does not automatically retry the push.
+
+Verify the remote commit and review the local preparation
+before attempting recovery.
 
 See [Publication and recovery](../publish.md).
 

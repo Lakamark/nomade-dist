@@ -246,6 +246,47 @@ if errors.As(err, &commandError) {
 }
 ```
 
+## Fetch timeout
+
+Each Git fetch operation uses a dedicated timeout of 30 seconds
+by default.
+
+The timeout is implemented through a child context created with
+`context.WithTimeout`. It applies to the Git fetch command after
+local validation and transport policy resolution.
+
+The following operations are outside the dedicated fetch timeout.
+
+- Remote and branch validation.
+- Git transport policy resolution.
+- Local subtree extraction.
+- Resolution of the fetched commit.
+- Temporary reference cleanup.
+
+An earlier parent context deadline takes precedence. Explicit
+parent cancellation also propagates to the active fetch operation.
+
+When a fetch exceeds its deadline, the repository operation
+returns an error that preserves `context.DeadlineExceeded`.
+
+Callers can identify the timeout using `errors.Is`.
+
+```go
+if errors.Is(err, context.DeadlineExceeded) {
+    // Handle the expired operation.
+}
+```
+
+An expired fetch does not cancel its parent context. Callers
+can reuse the repository and an active parent context for
+subsequent operations.
+
+The timeout applies independently to each fetch, including
+remote verification after a successful push.
+
+The complete inspection may take longer than 30 seconds because
+local operations and cleanup have separate execution lifetimes.
+
 ## Cancellation and deadlines
 
 Callers can control the inspection lifetime through
@@ -268,7 +309,19 @@ status, err := inspector.InspectRemote(
 
 The context is propagated through repository operations.
 
-Temporary reference cleanup remains independently bounded.
+The fetch operation derives its own bounded child context from
+the caller's context. The earliest applicable deadline determines
+when cancellation is requested.
+
+Explicit cancellation preserves `context.Canceled`, while
+deadline expiration preserves `context.DeadlineExceeded`.
+
+Temporary reference cleanup remains independently bounded by
+a five-second timeout and can continue after cancellation of
+the original operation.
+
+Cleanup failures are preserved alongside the original failure
+when both occur.
 
 ## Guarantees and limitations
 
@@ -312,6 +365,25 @@ Run Git fetch tests:
 
 ```shell
 go test -count=1 -shuffle=on -timeout 180s -run '^TestRepositoryFetchBranch' ./internal/git
+```
+
+Repository-level timeout tests use a silent TCP server bound
+to the loopback interface and isolated temporary Git repositories.
+
+The tests cover:
+
+- Expiration of the dedicated fetch timeout.
+- Earlier parent context deadlines.
+- Explicit cancellation during an active fetch.
+- Temporary reference cleanup.
+- Successful fetch recovery after a timeout.
+
+These tests do not require an external Git hosting service.
+
+Run the fetch timeout tests independently.
+
+```sh
+go test -count=1 -shuffle=on -timeout 60s -run '^TestRepositoryFetchBranch(TimesOut|RespectsParentDeadline|RespectsCancellation|RecoversAfterTimeout)$' ./internal/git
 ```
 
 ## Related documentation

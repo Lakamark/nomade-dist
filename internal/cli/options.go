@@ -18,22 +18,28 @@ type options struct {
 	all     bool
 }
 
-// parsePackageOptions parses command-line arguments for a command
-// that requires exactly one package name.
-func parsePackageOptions(args []string) (string, options, bool) {
-	return parseOptions(args, true)
+// argumentError describes a command-line validation failure.
+// Raw arguments must never be written directly to diagnostics.
+type argumentError struct {
+	kind   argumentErrorKind
+	option string
 }
 
-// parseOptions parses shared command-line options.
-//
-// It rejects unknown flags, unexpected package names,
-// repeated dry-run flags and incompatible output formats.
-//
-// The returned boolean indicates whether the arguments are valid.
-func parseOptions(
-	args []string,
-	needsName bool,
-) (string, options, bool) {
+type argumentErrorKind uint8
+
+const (
+	invalidArguments argumentErrorKind = iota
+	unknownOption
+	conflictingOutputFormats
+	conflictingPublishOptions
+	conflictingPackageSelection
+	duplicateOption
+	unsupportedOption
+)
+
+// parseArguments parses shared command-line arguments independently
+// of package selection requirements.
+func parseArguments(args []string) (string, options, *argumentError) {
 	var opts options
 	var name string
 
@@ -41,7 +47,10 @@ func parseOptions(
 		switch arg {
 		case "--dry-run":
 			if opts.dryRun {
-				return "", opts, false
+				return "", opts, &argumentError{
+					kind:   duplicateOption,
+					option: arg,
+				}
 			}
 
 			opts.dryRun = true
@@ -59,16 +68,24 @@ func parseOptions(
 			opts.json = true
 
 		default:
-			if name != "" || arg == "" || strings.HasPrefix(arg, "-") {
-				return "", opts, false
+			if strings.HasPrefix(arg, "-") {
+				return "", opts, &argumentError{
+					kind:   unknownOption,
+					option: arg,
+				}
+			}
+
+			if name != "" || arg == "" {
+				return "", opts, &argumentError{kind: invalidArguments}
 			}
 
 			name = arg
 		}
 	}
 
-	validName := (name != "") == needsName
-	validFormat := !(opts.json && opts.plain)
+	if opts.json && opts.plain {
+		return "", opts, &argumentError{kind: conflictingOutputFormats}
+	}
 
-	return name, opts, validName && validFormat
+	return name, opts, nil
 }

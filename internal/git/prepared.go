@@ -114,6 +114,20 @@ func (r *Repository) CreatePreparedRef(
 		"--stdin",
 	)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+
+		existingTarget, readErr := r.PreparedTarget(ctx, preparation)
+
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+
+		if readErr == nil && existingTarget == target {
+			return "", ErrAlreadyPrepared
+		}
+
 		return "", fmt.Errorf("create %s: %w", preparedRef, err)
 	}
 

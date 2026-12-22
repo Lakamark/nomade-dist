@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 // preparePackage delegates preparation eligibility and reference
@@ -45,7 +47,17 @@ func (cmd *packageCommand) preparePackage(ctx context.Context) int {
 // failures from Git reference creation failures.
 func (cmd *packageCommand) reportPreparationFailure(err error) int {
 	if code, handled := reportContextError(err, cmd.stderr); handled {
+
 		return code
+	}
+
+	if errors.Is(err, git.ErrAlreadyPrepared) {
+		writeDiagnostic(
+			cmd.stderr,
+			alreadyPreparedDiagnostic(cmd.name),
+		)
+
+		return exitFailure
 	}
 
 	if cmd.status != distribution.UpdateAvailable {

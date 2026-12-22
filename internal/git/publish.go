@@ -61,12 +61,25 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 	if err := pair("verify"); err != nil {
 		return fmt.Errorf("preparation changed before push: %w", err)
 	}
+
+	// Limit the push independently of local preparation checks
+	// and post-publication verification.
+	timeout := r.pushTimeout
+	if timeout <= 0 {
+		timeout = defaultPushTimeout
+	}
+
+	pushCtx, cancelPush := context.WithTimeout(ctx, timeout)
+
 	// The explicit push URL disables pushInsteadOf. The lease is an exact
 	// compare-and-swap, in addition to the ancestry check above.
-	_, err = r.runWithEnvironment(ctx, env,
+	_, err = r.runWithEnvironment(pushCtx, env,
 		"-c", key+".url="+url, "-c", key+".pushurl="+url,
 		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
 		"--force-with-lease="+ref+":"+expected, "--", alias, p.Commit+":"+ref)
+
+	cancelPush()
+
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPublishUncertain, err)
 	}

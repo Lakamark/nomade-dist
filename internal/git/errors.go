@@ -48,4 +48,10 @@ var (
 	ErrPublishCleanupFailed = errors.New(
 		"published and verified but local cleanup failed",
 	)
+
+	// ErrAlreadyPrepared indicates that a matching preparation
+	// already exists for the current package and destination.
+	ErrAlreadyPrepared = errors.New(
+		"package already prepared",
+	)
 )

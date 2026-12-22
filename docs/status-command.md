@@ -245,7 +245,7 @@ Diagnostics are written to standard error.
 | Exit code | Meaning |
 |---|---|
 | `0` | Inspection completed successfully. |
-| `1` | Configuration, extraction or inspection failure. |
+| `1` | Configuration, extraction, inspection or cleanup failure, or deadline expiration. |
 | `2` | Invalid command-line arguments. |
 | `130` | Execution interrupted by the user. |
 
@@ -265,13 +265,39 @@ inspection and is never printed as a successful result.
 
 ### Invalid arguments
 
-Missing package identifiers, unsupported commands and
-unexpected arguments produce usage information on standard
-error.
+NomadeDist reports command-specific diagnostics for common
+argument errors and writes them to standard error.
+
+For example, running `nomade-dist status` without a package
+name or `--all` produces the following diagnostic.
 
 ```text
-Usage: nomade-dist <command> <package>
+Missing package name. Run nomade-dist status --help.
 ```
+
+An unknown option may produce the following diagnostic.
+
+```text
+Unknown option "--invalid". Run nomade-dist status --help.
+```
+
+Conflicting output formats produce the following diagnostic.
+
+```text
+Options --json and --plain cannot be used together.
+```
+
+Combining a package name with `--all` produces the following
+diagnostic.
+
+```text
+A package name cannot be combined with --all.
+```
+
+NomadeDist restricts the display of unrecognized arguments to
+reduce accidental disclosure of sensitive values and terminal
+control sequences. Some invalid arguments produce a generic
+diagnostic.
 
 Exit code: `2`.
 
@@ -309,16 +335,28 @@ Exit code: `1`.
 
 ### Inspection failure
 
-Remote inspection failures include the requested package
-identifier and the underlying error.
+Remote inspection failures may occur when a repository is
+unavailable, a branch does not exist, authentication fails
+or a transport restriction prevents access.
+
+NomadeDist reports a diagnostic on standard error and limits
+the disclosure of underlying Git error details.
+
+Each Git fetch operation has a default timeout of 30 seconds.
+When a fetch exceeds its deadline, NomadeDist reports the
+following diagnostic.
 
 ```text
-inspect package "core": <error>
+Fetching the remote branch timed out.
+Check your network connection and try again.
 ```
 
-Possible causes include unavailable repositories, missing
-remote branches, transport restrictions and authentication
-failures.
+Check the destination availability, network connection and
+Git transport configuration before retrying.
+
+The fetch timeout applies independently to each fetch operation.
+Local package extraction and subtree computation are outside
+this timeout.
 
 Exit code: `1`.
 
@@ -342,11 +380,24 @@ Exit code: `130`.
 
 Signal resources are released before the executable exits.
 
-Context deadline expiration is handled separately and returns
-exit code `1`.
+Context deadline expiration is handled separately from user
+interruption and returns exit code `1`.
 
-The CLI currently provides no command-line option for configuring
-an execution deadline.
+Each Git fetch operation uses a dedicated 30-second timeout.
+An earlier parent context deadline takes precedence, and
+explicit cancellation propagates to the active operation.
+
+The timeout applies to the individual Git fetch operation.
+The complete status command may take longer because package
+extraction, local validation and cleanup have separate
+execution lifetimes.
+
+Temporary reference cleanup uses an independent five-second
+timeout so that cleanup can continue after cancellation or
+deadline expiration.
+
+The CLI currently provides no command-line option for
+configuring these timeouts.
 
 ### Cleanup failures
 

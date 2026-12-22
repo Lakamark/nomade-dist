@@ -60,6 +60,61 @@ func TestPublishFailureDiagnostics(t *testing.T) {
 			},
 		},
 		{
+			name:       "remote verification fetch timeout",
+			diagnostic: git.ErrPublishVerificationFailed,
+			cause: &git.CommandError{
+				Command: "fetch",
+				Err: fmt.Errorf(
+					"verification diagnostic containing %s: %w",
+					sensitive,
+					context.DeadlineExceeded,
+				),
+			},
+			wantCode: exitFailure,
+			want: []string{
+				"Push completed, but remote verification timed out.",
+				"The local preparation was preserved.",
+				"Verify the remote branch before retrying.",
+			},
+			forbidden: []string{
+				"deadline exceeded",
+				"Push timed out.",
+				"published and verified",
+				"interrupted",
+				"push completed, remote verification failed",
+			},
+		},
+		{
+			name:       "remote verification fetch timeout with cleanup failure",
+			diagnostic: git.ErrPublishVerificationFailed,
+			cause: errors.Join(
+				&git.CommandError{
+					Command: "fetch",
+					Err: fmt.Errorf(
+						"verification diagnostic containing %s: %w",
+						sensitive,
+						context.DeadlineExceeded,
+					),
+				},
+				&git.CleanupError{
+					Err: errors.New("cleanup diagnostic: " + sensitive),
+				},
+			),
+			wantCode: exitFailure,
+			want: []string{
+				"Push completed, but remote verification timed out.",
+				"The local preparation was preserved.",
+				"Verify the remote branch before retrying.",
+				"temporary reference cleanup failed",
+			},
+			forbidden: []string{
+				"deadline exceeded",
+				"Push timed out.",
+				"published and verified",
+				"interrupted",
+			},
+		},
+		{
 			name:       "verification deadline exceeded",
 			diagnostic: git.ErrPublishVerificationFailed,
 			cause:      context.DeadlineExceeded,
@@ -83,6 +138,30 @@ func TestPublishFailureDiagnostics(t *testing.T) {
 				"deadline exceeded",
 				"push completed, remote verification failed",
 				"temporary reference cleanup failed",
+			},
+		},
+		{
+			name:       "push timeout with uncertain outcome",
+			diagnostic: git.ErrPublishUncertain,
+			cause: &git.CommandError{
+				Command: "-c",
+				Err: fmt.Errorf(
+					"push diagnostic containing %s: %w",
+					sensitive,
+					context.DeadlineExceeded,
+				),
+			},
+			wantCode: exitFailure,
+			want: []string{
+				"Push timed out. The remote branch may have been updated.",
+				"Verify the remote branch before retrying.",
+			},
+			forbidden: []string{
+				"deadline exceeded",
+				"push completed",
+				"published and verified",
+				"interrupted",
+				"push failed or interrupted",
 			},
 		},
 		{

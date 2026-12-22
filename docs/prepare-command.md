@@ -26,6 +26,36 @@ Invalid usage returns 2. Recognized interruptions return 130.
 An existing prepared reference blocks creation even if it points to
 the same commit. An up-to-date result does not remove an old preparation.
 
+## Existing preparations
+
+NomadeDist never automatically replaces an existing preparation.
+
+When an update is available and an existing preparation matches
+the current extraction, package configuration and observed remote
+commit, the command reports the following diagnostic.
+
+```text
+Package "core" is already prepared.
+Run nomade-dist discard core before preparing it again.
+```
+
+The command returns exit code `1`. The existing preparation and
+its metadata remain unchanged.
+
+Review the prepared commit before deciding whether to publish
+or discard it.
+
+```sh
+git show --stat refs/nomadrelay/prepared/core
+nomade-dist publish core --dry-run
+```
+
+If the preparation is obsolete, incomplete or inconsistent,
+NomadeDist may report a reference creation failure instead.
+Inspect both preparation references before attempting recovery.
+
+See [Review and lifecycle](#review-and-lifecycle) for details.
+
 ## Output
 
 The command accepts the [status display options](status-command.md#options).
@@ -39,6 +69,27 @@ An up-to-date result prints `core: up to date`. Failures write diagnostics
 to stderr. With `--json`, the `status` field describes the inspection
 before preparation. Only a successful creation includes `prepared_ref`.
 The `local_commit` field is the exact object ID pinned by that reference.
+
+## Remote inspection timeout
+
+Preparation requires a successful inspection of the configured
+remote branch.
+
+Each Git fetch operation has a default timeout of 30 seconds.
+Local package extraction and subtree computation are outside
+this timeout.
+
+If the fetch times out, preparation stops with exit code `1`.
+No new preparation references are created, and existing
+preparations remain unchanged.
+
+A recognized user interruption returns exit code `130`.
+
+Temporary fetch references are cleaned up using an independent
+five-second timeout. Cleanup failures are reported separately.
+
+See [Remote distribution inspection](remote-inspection.md)
+for the underlying Git behavior.
 
 ## Review and lifecycle
 

@@ -5,8 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
+)
+
+const (
+	fetchTimeoutMessage = "Fetching the remote branch timed out."
+	fetchTimeoutAdvice  = "Check your network connection and try again."
 )
 
 // inspectionDiagnostic returns a safe user-facing diagnostic
@@ -29,9 +35,20 @@ func inspectionDiagnostic(err error) string {
 		return git.ErrInvalidBranch.Error()
 	}
 
-	var cleanupErr *git.CleanupError
+	diagnostics := additionalDiagnostics{}
+	diagnostics.collect(err)
 
-	if errors.As(err, &cleanupErr) {
+	if diagnostics.fetchTimeout {
+		message := fetchTimeoutMessage + " " + fetchTimeoutAdvice
+
+		if diagnostics.cleanup {
+			message += " Temporary reference cleanup failed."
+		}
+
+		return message
+	}
+
+	if diagnostics.cleanup {
 		return "inspection failed, temporary reference cleanup failed"
 	}
 
@@ -63,6 +80,17 @@ func preparationDiagnostic(packageName string) string {
 		"unable to create preparation references %s and %s",
 		git.PreparedNamespace+packageName,
 		git.PreparationMetadataNamespace+packageName,
+	)
+}
+
+// alreadyPreparedDiagnostic explains how to replace an
+// existing local preparation explicitly.
+func alreadyPreparedDiagnostic(packageName string) string {
+	return fmt.Sprintf(
+		"Package %q is already prepared.\n"+
+			"Run nomade-dist discard %s before preparing it again.",
+		packageName,
+		packageName,
 	)
 }
 
@@ -101,4 +129,103 @@ func configurationDiagnostic(err error) string {
 		"unable to load %s",
 		configurationFile,
 	)
+}
+
+// isDisplayableCommand reports whether an unknown command resembles
+// a short CLI command suitable for inclusion in diagnostics.
+func isDisplayableCommand(command string) bool {
+	if len(command) == 0 || len(command) > 32 {
+		return false
+	}
+
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+
+		if c >= 'a' && c <= 'z' {
+			continue
+		}
+
+		if c == '-' && i > 0 && i < len(command)-1 {
+			continue
+		}
+
+		return false
+	}
+
+	return true
+}
+
+// unknownCommandDiagnostic returns an actionable diagnostic
+// while restricting which command names may be displayed.
+func unknownCommandDiagnostic(command string) string {
+	if !isDisplayableCommand(command) {
+		return "Unknown command. Run nomade-dist --help."
+	}
+
+	return fmt.Sprintf(
+		"Unknown command %q. Run nomade-dist --help.",
+		command,
+	)
+}
+
+// missingPackageDiagnostic returns the package selection
+// diagnostic for a known command.
+func missingPackageDiagnostic(command string) string {
+	return fmt.Sprintf(
+		"Missing package name. Run nomade-dist %s --help.",
+		command,
+	)
+}
+
+// unknownOptionDiagnostic restricts the display of unknown options
+// to short, recognizable long-option names.
+func unknownOptionDiagnostic(command, option string) string {
+	name, found := strings.CutPrefix(option, "--")
+
+	if !found || !isDisplayableCommand(name) {
+		return fmt.Sprintf(
+			"Unknown option. Run nomade-dist %s --help.",
+			command,
+		)
+	}
+
+	return fmt.Sprintf(
+		"Unknown option %q. Run nomade-dist %s --help.",
+		option,
+		command,
+	)
+}
+
+// argumentDiagnostic translates argument validation failures
+// into user-facing diagnostics.
+func argumentDiagnostic(command string, failure *argumentError) string {
+	switch failure.kind {
+	case unknownOption:
+		return unknownOptionDiagnostic(command, failure.option)
+
+	case conflictingOutputFormats:
+		return "Options --json and --plain cannot be used together."
+
+	case conflictingPublishOptions:
+		return "Options --dry-run and --yes cannot be used together."
+
+	case conflictingPackageSelection:
+		return "A package name cannot be combined with --all."
+
+	case duplicateOption:
+		return fmt.Sprintf(
+			"Option %q was specified more than once.",
+			failure.option,
+		)
+
+	case unsupportedOption:
+		return fmt.Sprintf(
+			"Option %q is not supported by %s.",
+			failure.option,
+			command,
+		)
+
+	default:
+		return usageMessage
+	}
 }

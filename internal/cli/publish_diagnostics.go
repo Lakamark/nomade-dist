@@ -49,13 +49,17 @@ func reportPublishFailure(err error, stderr io.Writer) int {
 // requires explicit recovery guidance.
 //
 // Cancellation and cleanup failures are reported independently
-// from the publication outcome.
+// of the publication outcome.
 func reportPublishRecovery(
 	err error,
 	diagnostic error,
 	stderr io.Writer,
 ) int {
 	code := exitFailure
+	message := diagnostic.Error()
+
+	diagnostics := additionalDiagnostics{}
+	diagnostics.collect(err)
 
 	switch {
 	case hasContextError(err, context.Canceled):
@@ -63,14 +67,25 @@ func reportPublishRecovery(
 		code = exitInterrupted
 
 	case hasContextError(err, context.DeadlineExceeded):
-		writeDiagnostic(stderr, "deadline exceeded")
+		switch {
+		case errors.Is(diagnostic, git.ErrPublishUncertain):
+			message = "Push timed out. The remote branch may have been updated.\n" +
+				"Verify the remote branch before retrying."
+
+		case errors.Is(diagnostic, git.ErrPublishVerificationFailed) &&
+			diagnostics.fetchTimeout:
+			message = "Push completed, but remote verification timed out.\n" +
+				"The local preparation was preserved.\n" +
+				"Verify the remote branch before retrying."
+
+		default:
+			writeDiagnostic(stderr, "deadline exceeded")
+		}
 	}
 
-	writeDiagnostic(stderr, diagnostic)
+	writeDiagnostic(stderr, message)
 
-	var cleanupErr *git.CleanupError
-
-	if errors.As(err, &cleanupErr) {
+	if diagnostics.cleanup {
 		writeDiagnostic(stderr, "temporary reference cleanup failed")
 	}
 
