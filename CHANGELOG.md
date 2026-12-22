@@ -7,6 +7,13 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-22
+
+This release adds a [pull request workflow](docs/review.md) for
+protected distribution branches. NomadeDist creates and verifies
+a separate branch. Open the pull request on your hosting service
+and use a merge commit to preserve the extracted history.
+
 ### Added
 
 - Preview and create pull request branches with `nomade-dist review`.
