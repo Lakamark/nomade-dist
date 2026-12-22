@@ -7,6 +7,11 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-22
+
+This release improves network reliability, command-line diagnostics
+and recovery from interrupted or uncertain publication operations.
+
 ### Added
 
 - Enforce a 30-second timeout for individual Git fetch operations,
@@ -31,6 +36,9 @@ commands, configuration formats and output contracts may change.
 
 - Prevent silent remote endpoints from blocking Git fetch and push
   operations indefinitely under normal cancellation conditions.
+- Preserve actionable fetch timeout diagnostics during bulk
+  inspection, including simultaneous temporary reference
+  cleanup failures.
 
 ### Tests
 
@@ -43,6 +51,19 @@ commands, configuration formats and output contracts may change.
   preserves the preparation without automatically retrying the push.
 - Extend regression coverage for command-line diagnostics,
   preparation conflicts and sensitive argument handling.
+
+### Compatibility
+
+Existing configuration files, preparation references and subtree
+extraction caches remain compatible with v0.1.0-alpha.1.
+
+### Safety
+
+A network timeout during publication may leave the remote branch
+in an uncertain state. Inspect the destination before retrying.
+
+See [Publication and recovery](docs/publish.md#results-and-recovery)
+for recovery instructions.
 
 ## [0.1.0-alpha.1] - 2026-12-21
 
