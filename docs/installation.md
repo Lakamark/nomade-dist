@@ -35,14 +35,14 @@ The subtree command should display its usage information.
 Download the archive matching your operating system and processor
 architecture from [GitHub Releases](https://github.com/Lakamark/nomade-dist/releases).
 
-The following examples target `v0.1.0-alpha.1`. If the release
+The following examples target `v0.1.0-alpha.2`. If the release
 archives are not available yet, build from source instead.
 
 | Operating system | Architecture | Archive |
 |---|---|---|
-| Windows | AMD64 | `nomade-dist_0.1.0-alpha.1_windows_amd64.zip` |
-| Linux | AMD64 | `nomade-dist_0.1.0-alpha.1_linux_amd64.tar.gz` |
-| Linux | ARM64 | `nomade-dist_0.1.0-alpha.1_linux_arm64.tar.gz` |
+| Windows | AMD64 | `nomade-dist_0.1.0-alpha.2_windows_amd64.zip` |
+| Linux | AMD64 | `nomade-dist_0.1.0-alpha.2_linux_amd64.tar.gz` |
+| Linux | ARM64 | `nomade-dist_0.1.0-alpha.2_linux_arm64.tar.gz` |
 
 Download `checksums.txt` alongside the selected archive.
 
@@ -53,7 +53,7 @@ Open PowerShell in the download directory.
 Verify the archive checksum.
 
 ```powershell
-$archive = "nomade-dist_0.1.0-alpha.1_windows_amd64.zip"
+$archive = "nomade-dist_0.1.0-alpha.2_windows_amd64.zip"
 
 Get-FileHash -Algorithm SHA256 -Path $archive
 
@@ -92,7 +92,7 @@ Use the AMD64 archive for `x86_64` or the ARM64 archive for `aarch64`.
 The following example uses AMD64.
 
 ```sh
-archive="nomade-dist_0.1.0-alpha.1_linux_amd64.tar.gz"
+archive="nomade-dist_0.1.0-alpha.2_linux_amd64.tar.gz"
 
 sha256sum "$archive"
 cat checksums.txt
@@ -122,10 +122,10 @@ nomade-dist --help
 nomade-dist --version
 ```
 
-Expected output for the first alpha release.
+Expected output for the version used in these examples.
 
 ```text
-NomadeDist v0.1.0-alpha.1
+NomadeDist v0.1.0-alpha.2
 ```
 
 The PATH changes above apply to the current shell session.
