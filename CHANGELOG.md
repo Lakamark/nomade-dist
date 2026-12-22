@@ -7,7 +7,7 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
-## [0.1.0-alpha.1] - Unreleased
+## [0.1.0-alpha.1] - 2026-12-21
 
 First alpha release of NomadeDist, a standalone Git-based CLI for
 managing and distributing packages from monorepos.
