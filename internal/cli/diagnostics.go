@@ -102,3 +102,49 @@ func configurationDiagnostic(err error) string {
 		configurationFile,
 	)
 }
+
+// isDisplayableCommand reports whether an unknown command resembles
+// a short CLI command suitable for inclusion in diagnostics.
+func isDisplayableCommand(command string) bool {
+	if len(command) == 0 || len(command) > 32 {
+		return false
+	}
+
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+
+		if c >= 'a' && c <= 'z' {
+			continue
+		}
+
+		if c == '-' && i > 0 && i < len(command)-1 {
+			continue
+		}
+
+		return false
+	}
+
+	return true
+}
+
+// unknownCommandDiagnostic returns an actionable diagnostic
+// while restricting which command names may be displayed.
+func unknownCommandDiagnostic(command string) string {
+	if !isDisplayableCommand(command) {
+		return "Unknown command. Run nomade-dist --help."
+	}
+
+	return fmt.Sprintf(
+		"Unknown command %q. Run nomade-dist --help.",
+		command,
+	)
+}
+
+// missingPackageDiagnostic returns the package selection
+// diagnostic for a known command.
+func missingPackageDiagnostic(command string) string {
+	return fmt.Sprintf(
+		"Missing package name. Run nomade-dist %s --help.",
+		command,
+	)
+}

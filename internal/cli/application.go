@@ -96,11 +96,7 @@ func run(
 
 			if name, opts, ok := parseCommand(command, args[1:]); ok {
 				if name == "" && !opts.all && requiresPackageName(command) {
-					writeDiagnosticf(
-						stderr,
-						"Missing package name. Run nomade-dist %s --help.\n",
-						command,
-					)
+					writeDiagnostic(stderr, missingPackageDiagnostic(command))
 
 					return exitInvalidUsage
 				}
@@ -121,6 +117,10 @@ func run(
 					return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
 				}
 			}
+		} else if command != "--version" && command != "--help" && command != "-h" {
+			writeDiagnostic(stderr, unknownCommandDiagnostic(command))
+
+			return exitInvalidUsage
 		}
 	}
 
