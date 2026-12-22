@@ -24,6 +24,7 @@ const helpMessage = usageMessage + `
   publish <package>        Confirm and push, or use --dry-run to simulate
   discard <package>        Remove a local preparation
   doctor                   Check the local environment
+  --version                Show the current version
 
 Use <command> --help for options.`
 
@@ -66,6 +67,10 @@ func run(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
+	if len(args) == 1 && args[0] == "--version" {
+		return printVersion(stdout, stderr)
+	}
+
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, helpMessage)
 

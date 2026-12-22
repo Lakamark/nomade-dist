@@ -18,7 +18,7 @@ NomadRelay, PHP or a package manager.
 
 ## First inspection
 
-[Build the CLI](docs/installation.md) and put it on your PATH.
+[Install the CLI](docs/installation.md) and put it on your PATH.
 In your monorepo root, create [nomade-dist.json](docs/configuration.md)
 with your own directory, repository and existing branch. Then run these
 commands, replacing `logger` with your package ID.
@@ -44,6 +44,7 @@ in the comparison. A successful inspection can still report divergence.
 | Resolve unexpected results | [Troubleshooting](docs/troubleshooting.md) |
 | Upgrade from NomadRelay Dist | [Migration](docs/migration.md) |
 | Understand Git operations and Go packages | [Architecture](docs/architecture/README.md) |
+| Review release history | [Changelog](CHANGELOG.md) |
 
 [NomadRelay Core](nomade-dist.example.json) is a real configuration example.
 Replace its destination before trying a publication in your own project.
