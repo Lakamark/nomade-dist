@@ -18,7 +18,7 @@ NomadRelay, PHP or a package manager.
 
 ## First inspection
 
-[Build the CLI](docs/installation.md) and put it on your PATH.
+[Install the CLI](docs/installation.md) and put it on your PATH.
 In your monorepo root, create [nomade-dist.json](docs/configuration.md)
 with your own directory, repository and existing branch. Then run these
 commands, replacing `logger` with your package ID.
