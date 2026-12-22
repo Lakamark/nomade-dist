@@ -16,6 +16,30 @@ NomadRelay, PHP or a package manager.
 >
 > Read the [repository safety notice](DISCLAIMER.md) and the [MIT License](LICENSE).
 
+## Development approach
+
+NomadeDist started as a personal experiment to explore Go,
+AI-assisted software development, and Git-based package
+distribution in monorepos.
+
+Artificial intelligence was used extensively throughout
+the development process, including code generation,
+architecture exploration, debugging, testing, and
+documentation.
+
+The project also serves as a learning experience and
+an opportunity to evaluate the capabilities and limitations
+of AI-assisted development.
+
+As an experimental project, NomadeDist may contain bugs,
+security vulnerabilities, and unexpected behavior.
+
+Code review, testing, and real-world validation are ongoing.
+Contributions, feedback, and independent security reviews
+are welcome.
+
+> AI helped me build NomadeDist. Understanding, testing, improving, and maintaining it is my responsibility.
+
 ## First inspection
 
 [Install the CLI](docs/installation.md) and put it on your PATH.
