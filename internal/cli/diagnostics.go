@@ -35,9 +35,20 @@ func inspectionDiagnostic(err error) string {
 		return git.ErrInvalidBranch.Error()
 	}
 
-	var cleanupErr *git.CleanupError
+	diagnostics := additionalDiagnostics{}
+	diagnostics.collect(err)
 
-	if errors.As(err, &cleanupErr) {
+	if diagnostics.fetchTimeout {
+		message := fetchTimeoutMessage + " " + fetchTimeoutAdvice
+
+		if diagnostics.cleanup {
+			message += " Temporary reference cleanup failed."
+		}
+
+		return message
+	}
+
+	if diagnostics.cleanup {
 		return "inspection failed, temporary reference cleanup failed"
 	}
 
@@ -46,13 +57,6 @@ func inspectionDiagnostic(err error) string {
 	if errors.As(err, &commandErr) {
 		switch commandErr.Command {
 		case "fetch":
-			diagnostics := additionalDiagnostics{}
-			diagnostics.collect(err)
-
-			if diagnostics.fetchTimeout {
-				return fetchTimeoutMessage + " " + fetchTimeoutAdvice
-			}
-
 			return "unable to fetch the remote branch"
 
 		case "rev-parse":

@@ -289,3 +289,47 @@ func TestInventoryItemPreservesFetchTimeoutDiagnostic(t *testing.T) {
 		t.Error("unexpected JSON timeout diagnostic")
 	}
 }
+
+// TestInspectionDiagnosticPreservesFetchTimeoutAndCleanupFailure
+// verifies that bulk inspection preserves both failure categories
+// without exposing underlying Git diagnostics.
+func TestInspectionDiagnosticPreservesFetchTimeoutAndCleanupFailure(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	const sensitive = "private-combined-network-marker"
+
+	fetchErr := &git.CommandError{
+		Command: "fetch",
+		Err: fmt.Errorf(
+			"%s: %w",
+			sensitive,
+			context.DeadlineExceeded,
+		),
+	}
+
+	cleanupErr := &git.CleanupError{
+		Err: errors.New("cleanup failure: " + sensitive),
+	}
+
+	err := errors.Join(fetchErr, cleanupErr)
+
+	actual := inspectionDiagnostic(err)
+
+	if strings.Contains(actual, sensitive) {
+		t.Fatal("sensitive combined diagnostic exposed")
+	}
+
+	const expected = "Fetching the remote branch timed out. " +
+		"Check your network connection and try again. " +
+		"Temporary reference cleanup failed."
+
+	if actual != expected {
+		t.Fatalf(
+			"expected diagnostic %q, got %q",
+			expected,
+			actual,
+		)
+	}
+}
