@@ -64,7 +64,7 @@ func (ui display) inventory(
 	repo := git.NewRepository(dir)
 	title := "Reading preparations"
 	if opts.all {
-		title = fmt.Sprintf("Inspecting %d packages", len(rows))
+		title = "Inspecting " + packageCount(len(rows))
 	}
 
 	finish := ui.startStep(ctx, diag, title)
@@ -99,7 +99,12 @@ func (ui display) inventory(
 	}
 
 	if opts.verbose || ui.rich {
-		writeDiagnosticf(diag, "%d packages in %.2fs\n", len(rows), time.Since(start).Seconds())
+		writeDiagnosticf(
+			diag,
+			"%s in %.2fs\n",
+			packageCount(len(rows)),
+			time.Since(start).Seconds(),
+		)
 	}
 
 	return code
