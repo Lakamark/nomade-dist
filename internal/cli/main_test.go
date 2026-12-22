@@ -253,3 +253,90 @@ func TestIsDisplayableCommand(t *testing.T) {
 		})
 	}
 }
+
+// TestInvalidOptionUsageDiagnostics verifies that repeated and
+// unsupported command-specific options produce precise diagnostics.
+func TestInvalidOptionUsageDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "duplicate dry run",
+			args:     []string{"publish", "core", "--dry-run", "--dry-run"},
+			expected: `Option "--dry-run" was specified more than once.`,
+		},
+		{
+			name:     "duplicate confirmation",
+			args:     []string{"publish", "--yes", "core", "--yes"},
+			expected: `Option "--yes" was specified more than once.`,
+		},
+		{
+			name:     "duplicate all",
+			args:     []string{"status", "--all", "--all"},
+			expected: `Option "--all" was specified more than once.`,
+		},
+		{
+			name:     "all with prepare",
+			args:     []string{"prepare", "core", "--all"},
+			expected: `Option "--all" is not supported by prepare.`,
+		},
+		{
+			name:     "all with publish",
+			args:     []string{"publish", "core", "--all"},
+			expected: `Option "--all" is not supported by publish.`,
+		},
+		{
+			name:     "confirmation with status",
+			args:     []string{"status", "core", "--yes"},
+			expected: `Option "--yes" is not supported by status.`,
+		},
+		{
+			name:     "confirmation with discard",
+			args:     []string{"discard", "core", "--yes"},
+			expected: `Option "--yes" is not supported by discard.`,
+		},
+		{
+			name:     "dry run with status",
+			args:     []string{"status", "core", "--dry-run"},
+			expected: `Option "--dry-run" is not supported by status.`,
+		},
+		{
+			name:     "dry run with prepare",
+			args:     []string{"prepare", "core", "--dry-run"},
+			expected: `Option "--dry-run" is not supported by prepare.`,
+		},
+		{
+			name:     "dry run with doctor",
+			args:     []string{"doctor", "--dry-run"},
+			expected: `Option "--dry-run" is not supported by doctor.`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := runCLI(t.TempDir(), tt.args...)
+
+			if code != exitInvalidUsage {
+				t.Fatalf("unexpected exit code: %d", code)
+			}
+
+			if stdout != "" {
+				t.Errorf("unexpected stdout: %q", stdout)
+			}
+
+			if strings.TrimSpace(stderr) != tt.expected {
+				t.Errorf(
+					"expected diagnostic %q, got %q",
+					tt.expected,
+					stderr,
+				)
+			}
+		})
+	}
+}

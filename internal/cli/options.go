@@ -30,6 +30,11 @@ type argumentErrorKind uint8
 const (
 	invalidArguments argumentErrorKind = iota
 	unknownOption
+	conflictingOutputFormats
+	conflictingPublishOptions
+	conflictingPackageSelection
+	duplicateOption
+	unsupportedOption
 )
 
 // parseArguments parses shared command-line arguments independently
@@ -42,7 +47,10 @@ func parseArguments(args []string) (string, options, *argumentError) {
 		switch arg {
 		case "--dry-run":
 			if opts.dryRun {
-				return "", opts, &argumentError{kind: invalidArguments}
+				return "", opts, &argumentError{
+					kind:   duplicateOption,
+					option: arg,
+				}
 			}
 
 			opts.dryRun = true
@@ -76,7 +84,7 @@ func parseArguments(args []string) (string, options, *argumentError) {
 	}
 
 	if opts.json && opts.plain {
-		return "", opts, &argumentError{kind: invalidArguments}
+		return "", opts, &argumentError{kind: conflictingOutputFormats}
 	}
 
 	return name, opts, nil

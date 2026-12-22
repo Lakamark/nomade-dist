@@ -166,15 +166,35 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 	for _, arg := range args {
 		switch arg {
 		case "--all":
-			if command != "status" || flags.all {
-				return "", flags, &argumentError{kind: invalidArguments}
+			if command != "status" {
+				return "", flags, &argumentError{
+					kind:   unsupportedOption,
+					option: arg,
+				}
+			}
+
+			if flags.all {
+				return "", flags, &argumentError{
+					kind:   duplicateOption,
+					option: arg,
+				}
 			}
 
 			flags.all = true
 
 		case "--yes":
-			if command != "publish" || flags.yes {
-				return "", flags, &argumentError{kind: invalidArguments}
+			if command != "publish" {
+				return "", flags, &argumentError{
+					kind:   unsupportedOption,
+					option: arg,
+				}
+			}
+
+			if flags.yes {
+				return "", flags, &argumentError{
+					kind:   duplicateOption,
+					option: arg,
+				}
 			}
 
 			flags.yes = true
@@ -194,11 +214,22 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 	opts.all = flags.all
 	opts.yes = flags.yes
 
-	if opts.dryRun && (!opts.publish || opts.yes) {
-		return "", opts, &argumentError{kind: invalidArguments}
+	if opts.dryRun && opts.yes {
+		return "", opts, &argumentError{kind: conflictingPublishOptions}
 	}
 
-	if name != "" && (opts.all || !requiresPackageName(command)) {
+	if opts.dryRun && !opts.publish {
+		return "", opts, &argumentError{
+			kind:   unsupportedOption,
+			option: "--dry-run",
+		}
+	}
+
+	if name != "" && opts.all {
+		return "", opts, &argumentError{kind: conflictingPackageSelection}
+	}
+
+	if name != "" && !requiresPackageName(command) {
 		return "", opts, &argumentError{kind: invalidArguments}
 	}
 

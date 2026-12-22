@@ -175,6 +175,29 @@ func argumentDiagnostic(command string, failure *argumentError) string {
 	switch failure.kind {
 	case unknownOption:
 		return unknownOptionDiagnostic(command, failure.option)
+
+	case conflictingOutputFormats:
+		return "Options --json and --plain cannot be used together."
+
+	case conflictingPublishOptions:
+		return "Options --dry-run and --yes cannot be used together."
+
+	case conflictingPackageSelection:
+		return "A package name cannot be combined with --all."
+
+	case duplicateOption:
+		return fmt.Sprintf(
+			"Option %q was specified more than once.",
+			failure.option,
+		)
+
+	case unsupportedOption:
+		return fmt.Sprintf(
+			"Option %q is not supported by %s.",
+			failure.option,
+			command,
+		)
+
 	default:
 		return usageMessage
 	}

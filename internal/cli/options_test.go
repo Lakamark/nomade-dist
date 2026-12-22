@@ -433,3 +433,86 @@ func TestUnknownOptionDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+// TestConflictingOptionDiagnostics verifies that incompatible
+// arguments produce consistent, actionable diagnostics.
+func TestConflictingOptionDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	const (
+		outputConflict    = "Options --json and --plain cannot be used together."
+		publishConflict   = "Options --dry-run and --yes cannot be used together."
+		selectionConflict = "A package name cannot be combined with --all."
+	)
+
+	tests := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "JSON and plain",
+			args:     []string{"status", "core", "--json", "--plain"},
+			expected: outputConflict,
+		},
+		{
+			name:     "plain and JSON",
+			args:     []string{"status", "--plain", "--json", "core"},
+			expected: outputConflict,
+		},
+		{
+			name:     "list with conflicting formats",
+			args:     []string{"list", "--json", "--plain"},
+			expected: outputConflict,
+		},
+		{
+			name:     "doctor with conflicting formats",
+			args:     []string{"doctor", "--plain", "--json"},
+			expected: outputConflict,
+		},
+		{
+			name:     "dry run and confirmation",
+			args:     []string{"publish", "core", "--dry-run", "--yes"},
+			expected: publishConflict,
+		},
+		{
+			name:     "confirmation and dry run",
+			args:     []string{"publish", "--yes", "--dry-run", "core"},
+			expected: publishConflict,
+		},
+		{
+			name:     "package before all",
+			args:     []string{"status", "core", "--all"},
+			expected: selectionConflict,
+		},
+		{
+			name:     "package after all",
+			args:     []string{"status", "--all", "core"},
+			expected: selectionConflict,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := runCLI(t.TempDir(), tt.args...)
+
+			if code != exitInvalidUsage {
+				t.Fatalf("unexpected exit code: %d", code)
+			}
+
+			if stdout != "" {
+				t.Errorf("unexpected stdout: %q", stdout)
+			}
+
+			if strings.TrimSpace(stderr) != tt.expected {
+				t.Errorf(
+					"expected diagnostic %q, got %q",
+					tt.expected,
+					stderr,
+				)
+			}
+		})
+	}
+}
