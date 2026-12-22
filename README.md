@@ -121,7 +121,7 @@ each working directory explicitly. To run up to four parallel tests
 within the CLI package, use the following command.
 
 ```sh
-go test -count=1 -parallel 4 -shuffle=on -cover -timeout 60s ./internal/cli
+go test -count=1 -parallel 4 -shuffle=on -cover -timeout 180s ./internal/cli
 ```
 
 To focus on status behavior or context error reporting, run either

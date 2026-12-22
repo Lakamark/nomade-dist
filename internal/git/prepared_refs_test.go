@@ -44,7 +44,7 @@ func TestReadPreparationRefsIgnoresDescendantReferences(t *testing.T) {
 	}
 
 	// Create a descendant outside the exact preparation pair.
-	descendant := preparedNamespace + "logger/archive"
+	descendant := PreparedNamespace + "logger/archive"
 
 	_, err = repository.Run(
 		ctx,

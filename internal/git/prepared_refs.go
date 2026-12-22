@@ -35,8 +35,8 @@ func (r *Repository) readPreparationRefs(
 		)
 	}
 
-	preparedRef := preparedNamespace + name
-	metadataRef := metadataNamespace + name
+	preparedRef := PreparedNamespace + name
+	metadataRef := PreparationMetadataNamespace + name
 
 	output, err := r.runWithEnvironment(
 		ctx,

@@ -60,11 +60,9 @@ func inspectionDiagnostic(err error) string {
 // without exposing raw Git diagnostics or conflicting reference names.
 func preparationDiagnostic(packageName string) string {
 	return fmt.Sprintf(
-		"unable to create preparation references "+
-			"refs/nomadrelay/prepared/%s and "+
-			"refs/nomadrelay/preparation-meta/%s",
-		packageName,
-		packageName,
+		"unable to create preparation references %s and %s",
+		git.PreparedNamespace+packageName,
+		git.PreparationMetadataNamespace+packageName,
 	)
 }
 

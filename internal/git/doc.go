@@ -1,12 +1,16 @@
-// Package git provides repository operations for NomadRelay
-// distribution tools.
+// Package git provides repository operations for NomadeDist.
 //
-// Git commands are executed through the installed Git executable
+// Git commands run through the installed Git executable
 // within a configured working directory.
 //
 // Operations support context cancellation, execution deadlines,
-// and structured command errors.
+// structured command errors and platform-specific process
+// management through the internal job package.
 //
-// Repository operations expose commit and tree identifiers without
-// introducing package distribution policies.
+// The package provides revision resolution, subtree extraction,
+// persistent caching, remote inspection, local preparation
+// management and verified publication.
+//
+// Distribution workflow decisions are coordinated by the
+// internal workflow package.
 package git

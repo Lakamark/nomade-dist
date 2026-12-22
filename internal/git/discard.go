@@ -27,8 +27,8 @@ func (r *Repository) DiscardPreparation(
 		return "", err
 	}
 
-	preparedRef := preparedNamespace + name
-	metadataRef := metadataNamespace + name
+	preparedRef := PreparedNamespace + name
+	metadataRef := PreparationMetadataNamespace + name
 
 	// Both original object IDs must still match under Git's locks.
 	transaction := fmt.Sprintf(

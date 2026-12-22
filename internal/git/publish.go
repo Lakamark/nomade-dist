@@ -45,8 +45,8 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 		return err
 	}
 	pair := func(action string) error {
-		input := fmt.Sprintf("%s %s %s\n%s %s %s\n", action, preparedNamespace+p.Name, p.Commit,
-			action, metadataNamespace+p.Name, blob)
+		input := fmt.Sprintf("%s %s %s\n%s %s %s\n", action, PreparedNamespace+p.Name, p.Commit,
+			action, PreparationMetadataNamespace+p.Name, blob)
 		_, err := r.runWithInput(ctx, env, input, "update-ref", "--no-deref", "--stdin")
 		return err
 	}

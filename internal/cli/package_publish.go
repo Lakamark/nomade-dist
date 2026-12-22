@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 // checkPreparation validates the local preparation and
@@ -65,7 +67,7 @@ func (cmd *packageCommand) publishPackage(ctx context.Context) int {
 // without modifying local or remote references.
 func (cmd *packageCommand) simulatePublication() int {
 	cmd.result.DryRun = true
-	cmd.result.Ref = "refs/nomadrelay/prepared/" + cmd.name
+	cmd.result.Ref = git.PreparedNamespace + cmd.name
 
 	return exitSuccess
 }

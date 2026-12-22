@@ -104,7 +104,7 @@ func TestPreparedTargetRejectsSymbolicReference(t *testing.T) {
 	repository, preparation := newSymbolicPreparationFixture(t)
 	ctx := context.Background()
 
-	preparedRef := preparedNamespace + preparation.Name
+	preparedRef := PreparedNamespace + preparation.Name
 
 	// Resolve the current branch without assuming its name.
 	branchRef, err := repository.Run(
@@ -140,7 +140,7 @@ func TestPreparedTargetRejectsSymbolicMetadataReference(t *testing.T) {
 	repository, preparation := newSymbolicPreparationFixture(t)
 	ctx := context.Background()
 
-	metadataRef := metadataNamespace + preparation.Name
+	metadataRef := PreparationMetadataNamespace + preparation.Name
 
 	// Read the original metadata object.
 	metadataID, err := repository.Run(
