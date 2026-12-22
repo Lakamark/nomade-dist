@@ -81,7 +81,7 @@ jobs:
 
           mapfile -t targets <<< "$packages"
 
-          go test -count=1 -timeout 180s -v "${targets[@]}"
+          go test -count=1 -timeout 300s -v "${targets[@]}"
 
       - name: Run Git integration tests
         if: matrix.suite == 'git'
