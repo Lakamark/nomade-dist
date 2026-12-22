@@ -3,9 +3,12 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 func TestReviewSuccessiveProtectedMerges(t *testing.T) {
@@ -29,6 +32,8 @@ func TestReviewSuccessiveProtectedMerges(t *testing.T) {
 		t.Helper()
 		return git(append([]string{"--git-dir=../distribution.git"}, args...)...)
 	}
+	git("config", "user.name", "Review Test")
+	git("config", "user.email", "review@example.invalid")
 	for i := 1; i <= 3; i++ {
 		change := fmt.Sprintf("Update %d", i)
 		f.commitPackage(change, change)
@@ -63,6 +68,11 @@ func TestReviewSuccessiveProtectedMerges(t *testing.T) {
 			t.Fatal("missing review parents")
 		}
 
+		if code, _, diag := runCLI(f.directory, "review", "core", "--yes"); code != 1 ||
+			!strings.Contains(diag, "already exists") || remote("rev-parse", plan.Branch) != tip {
+			t.Fatalf("existing review branch was not protected: %d %q", code, diag)
+		}
+
 		// Simulate the hosting service merging the PR without squashing.
 		base = git("commit-tree", tip+"^{tree}", "-p", base, "-p", tip, "-m", "Merge review")
 		git("push", "../distribution.git", base+":refs/heads/main")
@@ -93,5 +103,37 @@ func TestReviewRejectsContentConflictAndMissingConsent(t *testing.T) {
 		if code != 1 || out != "" || !strings.Contains(diag, "remote content") {
 			t.Fatalf("expected conflict: %d %q %q", code, out, diag)
 		}
+	}
+}
+
+func TestReviewRechecksBaseBeforePush(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+	f.commitPackage("Initial", "Initial")
+	base := f.extractPackage()
+	f.createDistribution(base)
+	f.commitPackage("Next", "Next")
+	p := git.Preparation{
+		Name:   "core",
+		Prefix: "packages/core",
+		Remote: "../distribution.git",
+		Branch: "main",
+		Commit: f.extractPackage(),
+	}
+	ctx := context.Background()
+	plan, err := f.repository.PlanReview(ctx, p, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.commitDistribution("Concurrent", "Advance remote")
+	tip, err := f.repository.PushReview(ctx, plan)
+	if tip != "" || !errors.Is(err, git.ErrReviewStale) {
+		t.Fatalf("unexpected result after base moved: %q %v", tip, err)
+	}
+	refs, err := f.repository.Run(ctx, "--git-dir=../distribution.git",
+		"for-each-ref", "refs/heads/distribution/")
+	if err != nil || refs != "" {
+		t.Fatalf("unexpected review refs: %q %v", refs, err)
 	}
 }

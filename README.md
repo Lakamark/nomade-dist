@@ -56,6 +56,10 @@ nomade-dist status logger
 These commands never push. Only committed content at `HEAD` participates
 in the comparison. A successful inspection can still report divergence.
 
+For a protected branch, preview a separate pull request branch with
+`nomade-dist review logger --dry-run`. See the
+[review workflow](docs/review.md) before pushing.
+
 ## Choose a guide
 
 | Goal | Guide |

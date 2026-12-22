@@ -25,7 +25,7 @@ func (cmd *packageCommand) reviewPackage(ctx context.Context) int {
 	p := cmd.snapshot
 	plan, err := cmd.repository.PlanReview(ctx, p, cmd.result.Target)
 	if err != nil {
-		return cmd.reviewFailure(err, plan.Branch(), "")
+		return cmd.reviewFailure(err, "", "")
 	}
 	result := reviewReport{
 		Package: p.Name,
