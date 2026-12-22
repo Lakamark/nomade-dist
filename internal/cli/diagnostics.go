@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
@@ -147,4 +148,34 @@ func missingPackageDiagnostic(command string) string {
 		"Missing package name. Run nomade-dist %s --help.",
 		command,
 	)
+}
+
+// unknownOptionDiagnostic restricts the display of unknown options
+// to short, recognizable long-option names.
+func unknownOptionDiagnostic(command, option string) string {
+	name, found := strings.CutPrefix(option, "--")
+
+	if !found || !isDisplayableCommand(name) {
+		return fmt.Sprintf(
+			"Unknown option. Run nomade-dist %s --help.",
+			command,
+		)
+	}
+
+	return fmt.Sprintf(
+		"Unknown option %q. Run nomade-dist %s --help.",
+		option,
+		command,
+	)
+}
+
+// argumentDiagnostic translates argument validation failures
+// into user-facing diagnostics.
+func argumentDiagnostic(command string, failure *argumentError) string {
+	switch failure.kind {
+	case unknownOption:
+		return unknownOptionDiagnostic(command, failure.option)
+	default:
+		return usageMessage
+	}
 }

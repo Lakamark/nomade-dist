@@ -18,9 +18,23 @@ type options struct {
 	all     bool
 }
 
+// argumentError describes a command-line validation failure.
+// Raw arguments must never be written directly to diagnostics.
+type argumentError struct {
+	kind   argumentErrorKind
+	option string
+}
+
+type argumentErrorKind uint8
+
+const (
+	invalidArguments argumentErrorKind = iota
+	unknownOption
+)
+
 // parseArguments parses shared command-line arguments independently
 // of package selection requirements.
-func parseArguments(args []string) (string, options, bool) {
+func parseArguments(args []string) (string, options, *argumentError) {
 	var opts options
 	var name string
 
@@ -28,7 +42,7 @@ func parseArguments(args []string) (string, options, bool) {
 		switch arg {
 		case "--dry-run":
 			if opts.dryRun {
-				return "", opts, false
+				return "", opts, &argumentError{kind: invalidArguments}
 			}
 
 			opts.dryRun = true
@@ -46,13 +60,24 @@ func parseArguments(args []string) (string, options, bool) {
 			opts.json = true
 
 		default:
-			if name != "" || arg == "" || strings.HasPrefix(arg, "-") {
-				return "", opts, false
+			if strings.HasPrefix(arg, "-") {
+				return "", opts, &argumentError{
+					kind:   unknownOption,
+					option: arg,
+				}
+			}
+
+			if name != "" || arg == "" {
+				return "", opts, &argumentError{kind: invalidArguments}
 			}
 
 			name = arg
 		}
 	}
 
-	return name, opts, !(opts.json && opts.plain)
+	if opts.json && opts.plain {
+		return "", opts, &argumentError{kind: invalidArguments}
+	}
+
+	return name, opts, nil
 }

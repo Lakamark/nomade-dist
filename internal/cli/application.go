@@ -69,6 +69,8 @@ func runWithSignals(
 	return run(ctx, directory, args, stdout, stderr)
 }
 
+// run validates command-line arguments and dispatches execution
+// to the appropriate command handler.
 func run(
 	ctx context.Context,
 	directory string,
@@ -76,57 +78,77 @@ func run(
 	stdout io.Writer,
 	stderr io.Writer,
 ) int {
-	if len(args) == 1 && args[0] == "--version" {
-		return printVersion(stdout, stderr)
+	if len(args) == 0 {
+		writeDiagnostic(stderr, usageMessage)
+		return exitInvalidUsage
 	}
 
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, helpMessage)
+	command := args[0]
+
+	if len(args) == 1 {
+		switch command {
+		case "--version":
+			return printVersion(stdout, stderr)
+
+		case "--help", "-h":
+			fmt.Fprintln(stdout, helpMessage)
+			return exitSuccess
+		}
+	}
+
+	syntax, known := commandSyntax[command]
+	if !known {
+		switch command {
+		case "--version", "--help", "-h":
+			writeDiagnostic(stderr, usageMessage)
+
+		default:
+			writeDiagnostic(stderr, unknownCommandDiagnostic(command))
+		}
+
+		return exitInvalidUsage
+	}
+
+	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+		fmt.Fprintf(
+			stdout,
+			"Usage: nomade-dist %s [--plain | --json] [--no-color] [--verbose]\n",
+			syntax,
+		)
 
 		return exitSuccess
 	}
 
-	if len(args) > 0 {
-		command := args[0]
-		if syntax, known := commandSyntax[command]; known {
-			if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-				fmt.Fprintf(stdout, "Usage: nomade-dist %s [--plain | --json] [--no-color] [--verbose]\n", syntax)
-				return exitSuccess
-			}
-
-			if name, opts, ok := parseCommand(command, args[1:]); ok {
-				if name == "" && !opts.all && requiresPackageName(command) {
-					writeDiagnostic(stderr, missingPackageDiagnostic(command))
-
-					return exitInvalidUsage
-				}
-
-				ui := detectDisplay(stdout, stderr, opts)
-
-				switch {
-				case command == "discard":
-					return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
-				case command == "doctor":
-					return ui.doctor(ctx, directory, stdout, stderr, opts)
-				case command == "list" || opts.all:
-					return ui.inventory(ctx, directory, stdout, stderr, opts)
-				case opts.publish && !opts.dryRun && !opts.yes && !canPrompt(stderr):
-					writeDiagnostic(stderr, "publish requires an interactive terminal or --yes")
-					return exitInvalidUsage
-				default:
-					return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
-				}
-			}
-		} else if command != "--version" && command != "--help" && command != "-h" {
-			writeDiagnostic(stderr, unknownCommandDiagnostic(command))
-
-			return exitInvalidUsage
-		}
+	name, opts, failure := parseCommand(command, args[1:])
+	if failure != nil {
+		writeDiagnostic(stderr, argumentDiagnostic(command, failure))
+		return exitInvalidUsage
 	}
 
-	writeDiagnostic(stderr, usageMessage)
+	if name == "" && !opts.all && requiresPackageName(command) {
+		writeDiagnostic(stderr, missingPackageDiagnostic(command))
+		return exitInvalidUsage
+	}
 
-	return exitInvalidUsage
+	ui := detectDisplay(stdout, stderr, opts)
+
+	switch {
+	case command == "discard":
+		return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
+
+	case command == "doctor":
+		return ui.doctor(ctx, directory, stdout, stderr, opts)
+
+	case command == "list" || opts.all:
+		return ui.inventory(ctx, directory, stdout, stderr, opts)
+
+	case opts.publish && !opts.dryRun && !opts.yes && !canPrompt(stderr):
+		writeDiagnostic(stderr, "publish requires an interactive terminal or --yes")
+		return exitInvalidUsage
+
+	default:
+		return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
+	}
 }
 
 // requiresPackageName reports whether a known command requires
@@ -137,7 +159,7 @@ func requiresPackageName(command string) bool {
 
 // parseCommand validates command-specific flags and delegates
 // shared argument parsing to parseArguments.
-func parseCommand(command string, args []string) (string, options, bool) {
+func parseCommand(command string, args []string) (string, options, *argumentError) {
 	var flags options
 	var rest []string
 
@@ -145,14 +167,14 @@ func parseCommand(command string, args []string) (string, options, bool) {
 		switch arg {
 		case "--all":
 			if command != "status" || flags.all {
-				return "", flags, false
+				return "", flags, &argumentError{kind: invalidArguments}
 			}
 
 			flags.all = true
 
 		case "--yes":
 			if command != "publish" || flags.yes {
-				return "", flags, false
+				return "", flags, &argumentError{kind: invalidArguments}
 			}
 
 			flags.yes = true
@@ -162,20 +184,23 @@ func parseCommand(command string, args []string) (string, options, bool) {
 		}
 	}
 
-	name, opts, ok := parseArguments(rest)
+	name, opts, failure := parseArguments(rest)
+	if failure != nil {
+		return "", opts, failure
+	}
 
 	opts.publish = command == "publish"
 	opts.prepare = command == "prepare"
 	opts.all = flags.all
 	opts.yes = flags.yes
 
-	if !ok || (opts.dryRun && (!opts.publish || opts.yes)) {
-		return "", opts, false
+	if opts.dryRun && (!opts.publish || opts.yes) {
+		return "", opts, &argumentError{kind: invalidArguments}
 	}
 
 	if name != "" && (opts.all || !requiresPackageName(command)) {
-		return "", opts, false
+		return "", opts, &argumentError{kind: invalidArguments}
 	}
 
-	return name, opts, true
+	return name, opts, nil
 }

@@ -179,10 +179,13 @@ func TestParseCommandAcceptsValidArguments(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			name, opts, ok := parseCommand(tt.command, tt.args)
+			name, opts, failure := parseCommand(tt.command, tt.args)
 
-			if !ok {
-				t.Fatalf("unexpectedly rejected %q", tt.args)
+			if failure != nil {
+				t.Fatalf(
+					"unexpectedly rejected arguments with error kind %d",
+					failure.kind,
+				)
 			}
 
 			if name != tt.wantName {
@@ -348,6 +351,84 @@ func TestCommandsRejectMissingPackageWithFlags(t *testing.T) {
 					tt.expected,
 					stderr,
 				)
+			}
+		})
+	}
+}
+
+// TestUnknownOptionDiagnostics verifies that unknown options produce
+// actionable diagnostics without exposing sensitive argument values.
+func TestUnknownOptionDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		args     []string
+		expected string
+	}{
+		{
+			name:     "unknown option after package",
+			args:     []string{"status", "core", "--invalid"},
+			expected: `Unknown option "--invalid". Run nomade-dist status --help.`,
+		},
+		{
+			name:     "unknown option before package",
+			args:     []string{"prepare", "--unknown", "core"},
+			expected: `Unknown option "--unknown". Run nomade-dist prepare --help.`,
+		},
+		{
+			name:     "unknown option without package",
+			args:     []string{"status", "--invalid"},
+			expected: `Unknown option "--invalid". Run nomade-dist status --help.`,
+		},
+		{
+			name:     "unknown option for list",
+			args:     []string{"list", "--invalid"},
+			expected: `Unknown option "--invalid". Run nomade-dist list --help.`,
+		},
+		{
+			name:     "unknown option for doctor",
+			args:     []string{"doctor", "--invalid"},
+			expected: `Unknown option "--invalid". Run nomade-dist doctor --help.`,
+		},
+		{
+			name:     "option containing credentials",
+			args:     []string{"status", "core", "--token=FAKE_SECRET"},
+			expected: "Unknown option. Run nomade-dist status --help.",
+		},
+		{
+			name:     "option containing newline",
+			args:     []string{"status", "core", "--invalid\nFAKE_SECRET"},
+			expected: "Unknown option. Run nomade-dist status --help.",
+		},
+		{
+			name:     "option containing terminal escape",
+			args:     []string{"status", "core", "--invalid\x1b[31m"},
+			expected: "Unknown option. Run nomade-dist status --help.",
+		},
+		{
+			name:     "excessively long option",
+			args:     []string{"status", "core", "--" + strings.Repeat("a", 33)},
+			expected: "Unknown option. Run nomade-dist status --help.",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := runCLI(t.TempDir(), tt.args...)
+
+			if code != exitInvalidUsage {
+				t.Fatalf("unexpected exit code: %d", code)
+			}
+
+			if stdout != "" {
+				t.Error("unexpected stdout")
+			}
+
+			if strings.TrimSpace(stderr) != tt.expected {
+				t.Errorf("expected diagnostic %q", tt.expected)
 			}
 		})
 	}
