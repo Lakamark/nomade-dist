@@ -40,14 +40,8 @@ func reportContextError(err error, stderr io.Writer) (int, bool) {
 		writeDiagnostic(stderr, "interrupted")
 
 	case diagnostics.fetchTimeout:
-		writeDiagnostic(
-			stderr,
-			"Fetching the remote branch timed out.",
-		)
-		writeDiagnostic(
-			stderr,
-			"Check your network connection and try again.",
-		)
+		writeDiagnostic(stderr, fetchTimeoutMessage)
+		writeDiagnostic(stderr, fetchTimeoutAdvice)
 
 	default:
 		writeDiagnostic(stderr, "deadline exceeded")

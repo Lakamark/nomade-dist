@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -178,5 +180,112 @@ func TestInspectionDiagnosticProtectsUnknownErrors(t *testing.T) {
 
 	if actual != expected {
 		t.Fatal("expected generic inspection diagnostic")
+	}
+}
+
+// TestInspectionDiagnosticExplainsFetchTimeout verifies that
+// bulk inspection distinguishes fetch timeouts from ordinary
+// transport failures without exposing sensitive diagnostics.
+func TestInspectionDiagnosticExplainsFetchTimeout(t *testing.T) {
+	t.Parallel()
+
+	const sensitive = "private-fetch-timeout-marker"
+
+	err := &git.CommandError{
+		Command: "fetch",
+		Err: fmt.Errorf(
+			"%s: %w",
+			sensitive,
+			context.DeadlineExceeded,
+		),
+	}
+
+	actual := inspectionDiagnostic(err)
+
+	if strings.Contains(actual, sensitive) {
+		t.Fatal("sensitive fetch diagnostic exposed")
+	}
+
+	const expected = "Fetching the remote branch timed out. " +
+		"Check your network connection and try again."
+
+	if actual != expected {
+		t.Fatalf(
+			"expected diagnostic %q, got %q",
+			expected,
+			actual,
+		)
+	}
+}
+
+// TestInventoryItemPreservesFetchTimeoutDiagnostic verifies
+// that bulk inspection exposes a safe timeout diagnostic in
+// both the inventory item and its JSON representation.
+func TestInventoryItemPreservesFetchTimeoutDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	const sensitive = "private-inventory-timeout-marker"
+
+	fetchErr := &git.CommandError{
+		Command: "fetch",
+		Err: fmt.Errorf(
+			"%s: %w",
+			sensitive,
+			context.DeadlineExceeded,
+		),
+	}
+
+	row := item{
+		Package: "core",
+		Source:  "packages/core",
+		Branch:  "main",
+	}
+
+	row.failInspection(fetchErr)
+
+	const expected = "Fetching the remote branch timed out. " +
+		"Check your network connection and try again."
+
+	if row.Status != "failed" {
+		t.Errorf("expected failed status, got %q", row.Status)
+	}
+
+	if row.Error != expected {
+		t.Error("unexpected inventory timeout diagnostic")
+	}
+
+	data, err := json.Marshal(row)
+	if err != nil {
+		t.Fatalf("marshal inventory item: %v", err)
+	}
+
+	if strings.Contains(string(data), sensitive) {
+		t.Fatal("sensitive diagnostic exposed in JSON")
+	}
+
+	var result map[string]string
+
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatalf("decode inventory item: %v", err)
+	}
+
+	if result["package"] != "core" {
+		t.Error("unexpected package identifier")
+	}
+
+	if result["source"] != "packages/core" {
+		t.Error("unexpected package source")
+	}
+
+	if result["branch"] != "main" {
+		t.Error("unexpected distribution branch")
+	}
+
+	if result["status"] != "failed" {
+		t.Error("unexpected JSON status")
+	}
+
+	if result["error"] != expected {
+		t.Error("unexpected JSON timeout diagnostic")
 	}
 }

@@ -10,6 +10,11 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
+const (
+	fetchTimeoutMessage = "Fetching the remote branch timed out."
+	fetchTimeoutAdvice  = "Check your network connection and try again."
+)
+
 // inspectionDiagnostic returns a safe user-facing diagnostic
 // without exposing raw Git output or repository credentials.
 func inspectionDiagnostic(err error) string {
@@ -41,6 +46,13 @@ func inspectionDiagnostic(err error) string {
 	if errors.As(err, &commandErr) {
 		switch commandErr.Command {
 		case "fetch":
+			diagnostics := additionalDiagnostics{}
+			diagnostics.collect(err)
+
+			if diagnostics.fetchTimeout {
+				return fetchTimeoutMessage + " " + fetchTimeoutAdvice
+			}
+
 			return "unable to fetch the remote branch"
 
 		case "rev-parse":
