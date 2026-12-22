@@ -7,6 +7,43 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+### Added
+
+- Enforce a 30-second timeout for individual Git fetch operations,
+  including remote verification after publication.
+- Enforce a 120-second timeout for individual Git push operations.
+- Report actionable diagnostics when network operations time out.
+- Distinguish uncertain publication outcomes from successful pushes
+  whose remote verification could not be completed.
+
+### Changed
+
+- Provide command-specific guidance when a package name is missing.
+- Report unknown commands and options with relevant help instructions.
+- Explain conflicting, duplicate and unsupported command-line options.
+- Report matching existing preparations with explicit instructions
+  for discarding them before preparing another update.
+- Restrict the display of unrecognized command and option arguments
+  to reduce accidental disclosure of sensitive values and terminal
+  control sequences.
+
+### Fixed
+
+- Prevent silent remote endpoints from blocking Git fetch and push
+  operations indefinitely under normal cancellation conditions.
+
+### Tests
+
+- Add local network tests for operation timeouts, parent deadlines
+  and explicit cancellation.
+- Verify that a repository remains usable after a fetch timeout.
+- Verify that uncertain publication outcomes preserve local
+  preparation references and metadata.
+- Verify that a successful push followed by a verification timeout
+  preserves the preparation without automatically retrying the push.
+- Extend regression coverage for command-line diagnostics,
+  preparation conflicts and sensitive argument handling.
+
 ## [0.1.0-alpha.1] - 2026-12-21
 
 First alpha release of NomadeDist, a standalone Git-based CLI for
