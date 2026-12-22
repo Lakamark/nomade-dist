@@ -7,6 +7,14 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+### Added
+
+- Preview and create pull request branches with `nomade-dist review`.
+- Preserve extracted commits and the current distribution tip across
+  successive merges when the remote tree matches the unique merge base.
+- Reject independent remote content changes and occupied review branches.
+  Direct publication still requires a prepared fast-forward.
+
 ## [0.1.0-alpha.2] - 2026-12-22
 
 This release improves network reliability, command-line diagnostics

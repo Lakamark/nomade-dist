@@ -22,6 +22,7 @@ const helpMessage = usageMessage + `
   status <package> | --all Inspect one package or all packages
   prepare <package>        Pin an eligible update locally
   publish <package>        Confirm and push, or use --dry-run to simulate
+  review <package>         Create a branch for a pull request, or use --dry-run
   discard <package>        Remove a local preparation
   doctor                   Check the local environment
   --version                Show the current version
@@ -33,6 +34,7 @@ var commandSyntax = map[string]string{
 	"status":  "status (<package> | --all)",
 	"prepare": "prepare <package>",
 	"publish": "publish <package> [--dry-run | --yes]",
+	"review":  "review <package> [--dry-run | --yes]",
 	"discard": "discard <package>",
 	"doctor":  "doctor",
 }
@@ -142,8 +144,8 @@ func run(
 	case command == "list" || opts.all:
 		return ui.inventory(ctx, directory, stdout, stderr, opts)
 
-	case opts.publish && !opts.dryRun && !opts.yes && !canPrompt(stderr):
-		writeDiagnostic(stderr, "publish requires an interactive terminal or --yes")
+	case (opts.publish || opts.review) && !opts.dryRun && !opts.yes && !canPrompt(stderr):
+		writeDiagnostic(stderr, command+" requires an interactive terminal or --yes")
 		return exitInvalidUsage
 
 	default:
@@ -183,7 +185,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 			flags.all = true
 
 		case "--yes":
-			if command != "publish" {
+			if command != "publish" && command != "review" {
 				return "", flags, &argumentError{
 					kind:   unsupportedOption,
 					option: arg,
@@ -209,6 +211,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 		return "", opts, failure
 	}
 
+	opts.review = command == "review"
 	opts.publish = command == "publish"
 	opts.prepare = command == "prepare"
 	opts.all = flags.all
@@ -218,7 +221,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 		return "", opts, &argumentError{kind: conflictingPublishOptions}
 	}
 
-	if opts.dryRun && !opts.publish {
+	if opts.dryRun && !opts.publish && !opts.review {
 		return "", opts, &argumentError{
 			kind:   unsupportedOption,
 			option: "--dry-run",

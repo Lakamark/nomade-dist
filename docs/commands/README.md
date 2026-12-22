@@ -8,6 +8,8 @@
 | `prepare <package>` | Check the destination and save an eligible update locally. |
 | `publish <package> --dry-run` | Recheck the preparation without pushing. |
 | `publish <package>` | Request confirmation and update the remote branch. |
+| `review <package> --dry-run` | Check whether a separate review branch can be created. |
+| `review <package>` | Confirm and push a [new review branch](../review.md) for a pull request. |
 | `discard <package>` | Immediately remove a local preparation pair. |
 
 The examples use the [NomadRelay Core mapping](../../nomade-dist.example.json).
