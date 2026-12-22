@@ -38,6 +38,8 @@ Code review, testing, and real-world validation are ongoing.
 Contributions, feedback, and independent security reviews
 are welcome.
 
+> AI helped me build NomadeDist. Understanding, testing, improving, and maintaining it is my responsibility.
+
 ## First inspection
 
 [Install the CLI](docs/installation.md) and put it on your PATH.
