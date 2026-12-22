@@ -464,3 +464,47 @@ func TestAdditionalDiagnosticsIgnoresNil(t *testing.T) {
 		t.Error("unexpected additional diagnostic")
 	}
 }
+
+// TestReportContextErrorExplainsFetchTimeout verifies that a
+// fetch deadline produces actionable, confidential diagnostics.
+func TestReportContextErrorExplainsFetchTimeout(t *testing.T) {
+	t.Parallel()
+
+	const sensitive = "private-network-diagnostic-marker"
+
+	err := &git.CommandError{
+		Command: "fetch",
+		Err: fmt.Errorf(
+			"%s: %w",
+			sensitive,
+			context.DeadlineExceeded,
+		),
+	}
+
+	var stderr bytes.Buffer
+
+	code, handled := reportContextError(err, &stderr)
+
+	if !handled {
+		t.Fatal("expected fetch timeout to be handled")
+	}
+
+	if code != exitFailure {
+		t.Fatalf("expected exit code %d, got %d", exitFailure, code)
+	}
+
+	if strings.Contains(stderr.String(), sensitive) {
+		t.Fatal("sensitive fetch diagnostic exposed")
+	}
+
+	const expected = "Fetching the remote branch timed out.\n" +
+		"Check your network connection and try again.\n"
+
+	if stderr.String() != expected {
+		t.Fatalf(
+			"expected diagnostic %q, got %q",
+			expected,
+			stderr.String(),
+		)
+	}
+}
