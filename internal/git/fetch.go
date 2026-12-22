@@ -61,8 +61,18 @@ func (r *Repository) FetchBranch(
 		}
 	}()
 
+	// Limit the fetch operation independently of local validation,
+	// commit resolution and temporary reference cleanup.
+	timeout := r.fetchTimeout
+	if timeout <= 0 {
+		timeout = defaultFetchTimeout
+	}
+
+	fetchCtx, cancelFetch := context.WithTimeout(ctx, timeout)
+	defer cancelFetch()
+
 	_, err = r.runWithEnvironment(
-		ctx,
+		fetchCtx,
 		environment,
 		"fetch",
 		"--no-tags",
