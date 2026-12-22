@@ -3,50 +3,10 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
-	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
-
-const configurationFile = "nomade-dist.json"
-
-// runPackage initializes and executes a single package command.
-//
-// The command owns its execution state and delegates package
-// operations to the workflow layer.
-func (ui display) runPackage(
-	ctx context.Context,
-	directory string,
-	packageName string,
-	stdout io.Writer,
-	stderr io.Writer,
-	opts options,
-) int {
-	cmd := newPackageCommand(
-		ui,
-		directory,
-		packageName,
-		stdout,
-		stderr,
-		opts,
-	)
-
-	return cmd.run(ctx)
-}
-
-// reportCountFailure reports commit comparison failures without
-// exposing raw Git output or repository information.
-func reportCountFailure(err error, stderr io.Writer) int {
-	if code, handled := reportContextError(err, stderr); handled {
-		return code
-	}
-
-	writeDiagnostic(stderr, "unable to count commits")
-
-	return exitFailure
-}
 
 // reportPublishFailure preserves publication recovery diagnostics
 // while protecting underlying Git command and cleanup errors.
@@ -133,47 +93,4 @@ func publishRecoveryDiagnostic(err error) error {
 	default:
 		return nil
 	}
-}
-
-// recheckSource ensures that the approved package configuration
-// and extracted revision still match the current repository.
-//
-// A user may change the configuration or source history while
-// the publication confirmation prompt remains open.
-func recheckSource(
-	ctx context.Context,
-	repository *git.Repository,
-	path string,
-	snapshot git.Preparation,
-) error {
-	configuration, err := config.Load(path)
-	if err != nil {
-		return errors.New(configurationDiagnostic(err))
-	}
-
-	pkg, err := configuration.Package(snapshot.Name)
-	if err != nil {
-		return err
-	}
-
-	if pkg.Remote() != snapshot.Remote ||
-		pkg.Branch() != snapshot.Branch ||
-		pkg.Prefix() != snapshot.Prefix {
-		return fmt.Errorf("configuration changed during inspection")
-	}
-
-	commit, err := repository.SplitSubtreeCached(
-		ctx,
-		"HEAD",
-		snapshot.Prefix,
-	)
-	if err != nil {
-		return err
-	}
-
-	if commit != snapshot.Commit {
-		return fmt.Errorf("source changed during inspection")
-	}
-
-	return nil
 }

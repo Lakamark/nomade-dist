@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/git"
@@ -167,6 +168,18 @@ func (cmd *packageCommand) reportInspectionFailure(
 		cmd.name,
 		inspectionDiagnostic(err),
 	)
+
+	return exitFailure
+}
+
+// reportCountFailure reports commit comparison failures without
+// exposing raw Git output or repository information.
+func reportCountFailure(err error, stderr io.Writer) int {
+	if code, handled := reportContextError(err, stderr); handled {
+		return code
+	}
+
+	writeDiagnostic(stderr, "unable to count commits")
 
 	return exitFailure
 }

@@ -11,6 +11,32 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/workflow"
 )
 
+const configurationFile = "nomade-dist.json"
+
+// runPackage initializes and executes a single package command.
+//
+// The command owns its execution state and delegates package
+// operations to the workflow layer.
+func (ui display) runPackage(
+	ctx context.Context,
+	directory string,
+	packageName string,
+	stdout io.Writer,
+	stderr io.Writer,
+	opts options,
+) int {
+	cmd := newPackageCommand(
+		ui,
+		directory,
+		packageName,
+		stdout,
+		stderr,
+		opts,
+	)
+
+	return cmd.run(ctx)
+}
+
 // packageCommand coordinates a single package operation.
 //
 // Each invocation owns its configuration, execution state
