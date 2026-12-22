@@ -51,37 +51,12 @@ func (r *Repository) PublishPrepared(ctx context.Context, p Preparation, expecte
 		return err
 	}
 
-	var nonce [12]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return err
-	}
-	alias := "nomadrelay-" + hex.EncodeToString(nonce[:])
-	key := "remote." + alias
-	ref := "refs/heads/" + p.Branch
 	if err := pair("verify"); err != nil {
 		return fmt.Errorf("preparation changed before push: %w", err)
 	}
 
-	// Limit the push independently of local preparation checks
-	// and post-publication verification.
-	timeout := r.pushTimeout
-	if timeout <= 0 {
-		timeout = defaultPushTimeout
-	}
-
-	pushCtx, cancelPush := context.WithTimeout(ctx, timeout)
-
-	// The explicit push URL disables pushInsteadOf. The lease is an exact
-	// compare-and-swap, in addition to the ancestry check above.
-	_, err = r.runWithEnvironment(pushCtx, env,
-		"-c", key+".url="+url, "-c", key+".pushurl="+url,
-		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
-		"--force-with-lease="+ref+":"+expected, "--", alias, p.Commit+":"+ref)
-
-	cancelPush()
-
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPublishUncertain, err)
+	if err := r.pushWithLease(ctx, env, url, p.Branch, p.Commit, expected); err != nil {
+		return err
 	}
 
 	actual, err := r.FetchBranch(ctx, p.Remote, p.Branch)
@@ -109,6 +84,40 @@ func (r *Repository) CheckPublishDestination(ctx context.Context, remote string)
 	}
 	if url != remote || (!strings.ContainsAny(url, "/\\:") && url != ".") {
 		return fmt.Errorf("publish requires a literal URL or explicit repository path")
+	}
+	return nil
+}
+
+// pushWithLease creates a new branch when expected is empty. Callers
+// updating an existing branch must first verify fast-forward ancestry.
+func (r *Repository) pushWithLease(ctx context.Context, env []string, url, branch, commit, expected string) error {
+	var nonce [12]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return err
+	}
+	alias := "nomadrelay-" + hex.EncodeToString(nonce[:])
+	key := "remote." + alias
+	ref := "refs/heads/" + branch
+	// Limit the push independently of local preparation checks
+	// and post-publication verification.
+	timeout := r.pushTimeout
+	if timeout <= 0 {
+		timeout = defaultPushTimeout
+	}
+
+	pushCtx, cancelPush := context.WithTimeout(ctx, timeout)
+
+	// The explicit push URL disables pushInsteadOf. The lease is an exact
+	// compare-and-swap, in addition to the ancestry check above.
+	_, err := r.runWithEnvironment(pushCtx, env,
+		"-c", key+".url="+url, "-c", key+".pushurl="+url,
+		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
+		"--force-with-lease="+ref+":"+expected, "--", alias, commit+":"+ref)
+
+	cancelPush()
+
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPublishUncertain, err)
 	}
 	return nil
 }

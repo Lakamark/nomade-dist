@@ -14,6 +14,7 @@ type options struct {
 	prepare bool
 	dryRun  bool
 	publish bool
+	review  bool
 	yes     bool
 	all     bool
 }

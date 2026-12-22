@@ -134,6 +134,10 @@ func (cmd *packageCommand) run(ctx context.Context) int {
 		return code
 	}
 
+	if cmd.options.review {
+		return cmd.reviewPackage(ctx)
+	}
+
 	if cmd.options.publish {
 		if code := cmd.publishPackage(ctx); code != exitSuccess {
 			return code
