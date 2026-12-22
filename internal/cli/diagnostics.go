@@ -67,6 +67,17 @@ func preparationDiagnostic(packageName string) string {
 	)
 }
 
+// alreadyPreparedDiagnostic explains how to replace an
+// existing local preparation explicitly.
+func alreadyPreparedDiagnostic(packageName string) string {
+	return fmt.Sprintf(
+		"Package %q is already prepared.\n"+
+			"Run nomade-dist discard %s before preparing it again.",
+		packageName,
+		packageName,
+	)
+}
+
 // writeDiagnostic writes a best-effort diagnostic message.
 //
 // Diagnostic output failures must not override the original

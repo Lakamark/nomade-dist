@@ -63,6 +63,102 @@ func TestPreparePinsOnlyAnUpdate(t *testing.T) {
 	}
 }
 
+func TestPrepareReportsExistingPreparation(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+
+	f.commitPackage("First", "Initial package")
+	original := f.extractPackage()
+	f.createDistribution(original)
+	f.commitPackage("Second", "Update core")
+	f.writeConfiguration()
+
+	ctx := context.Background()
+
+	gitOutput := func(args ...string) string {
+		t.Helper()
+
+		value, err := f.repository.Run(ctx, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return value
+	}
+
+	const metadataRef = "refs/nomadrelay/preparation-meta/core"
+
+	code, _, diag := runCLI(
+		f.directory,
+		"prepare",
+		"core",
+		"--plain",
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("initial preparation failed: %d %q", code, diag)
+	}
+
+	preparedBefore := gitOutput("rev-parse", "--verify", preparedCore)
+	metadataBefore := gitOutput("rev-parse", "--verify", metadataRef)
+	headBefore := gitOutput("rev-parse", "HEAD")
+
+	tests := []struct {
+		name string
+		flag string
+	}{
+		{name: "plain output", flag: "--plain"},
+		{name: "JSON output", flag: "--json"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, stdout, stderr := runCLI(
+				f.directory,
+				"prepare",
+				"core",
+				tt.flag,
+			)
+
+			if code != exitFailure {
+				t.Fatalf("expected exit code %d, got %d", exitFailure, code)
+			}
+
+			if stdout != "" {
+				t.Error("expected empty stdout")
+			}
+
+			const expected = "Package \"core\" is already prepared.\n" +
+				"Run nomade-dist discard core before preparing it again.\n"
+
+			if stderr != expected {
+				t.Errorf("expected diagnostic %q, got %q", expected, stderr)
+			}
+
+			if gitOutput("rev-parse", "--verify", preparedCore) != preparedBefore {
+				t.Error("existing preparation was modified")
+			}
+
+			if gitOutput("rev-parse", "--verify", metadataRef) != metadataBefore {
+				t.Error("existing preparation metadata was modified")
+			}
+
+			if gitOutput("rev-parse", "HEAD") != headBefore {
+				t.Error("monorepo HEAD was modified")
+			}
+
+			if gitOutput(
+				"--git-dir=../distribution.git",
+				"rev-parse",
+				"refs/heads/main",
+			) != original {
+				t.Error("distribution was modified")
+			}
+		})
+	}
+}
+
 func TestPrepareRejectsUnsafeHistories(t *testing.T) {
 	for _, reason := range []string{"distribution ahead", "diverged histories", "unrelated histories"} {
 		t.Run(reason, func(t *testing.T) {
