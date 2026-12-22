@@ -17,6 +17,12 @@ $dist = Join-Path $root 'dist'
 $final = Join-Path $dist $Version
 if (Test-Path -LiteralPath $final) { throw "Already exists: $final" }
 $docs = @('README.md','LICENSE','DISCLAIMER.md','CHANGELOG.md','nomade-dist.example.json')
+# Include tracked guides only, preserving relative links in the README.
+$guides = @(git -C $root ls-files -- docs/)
+if ($LASTEXITCODE -ne 0 -or $guides -notcontains 'docs/installation.md') {
+    throw 'Cannot collect tracked documentation from the release checkout.'
+}
+$docs += $guides
 foreach ($file in $docs) {
     if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) {
         throw "Missing release file: $file"
@@ -29,7 +35,9 @@ trap 'rm -rf "$work"' EXIT
 archive=$PWD/$1
 shift
 install -m 755 nomade-dist "$work/nomade-dist"
-install -m 644 "$@" "$work/"
+for file in "$@"; do
+    install -D -m 644 "$file" "$work/$file"
+done
 tar -czf "$archive" -C "$work" nomade-dist "$@"
 mkdir "$work/check"
 tar -xzf "$archive" -C "$work/check"
@@ -61,10 +69,13 @@ try {
         go build -trimpath -ldflags $flags -o $binary ./cmd/nomade-dist
         if ($LASTEXITCODE -ne 0) { throw "Build failed: $target" }
         foreach ($file in $docs) {
-            Copy-Item -LiteralPath (Join-Path $root $file) -Destination $stage
+            $destination = Join-Path $stage $file
+            [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination
         }
         if ($win) {
-            $paths = @(foreach ($file in (@($exe) + $docs)) { Join-Path $stage $file })
+            # Pass the docs directory as one entry so nested files keep their paths.
+            $paths = @(Get-ChildItem -LiteralPath $stage | Select-Object -ExpandProperty FullName)
             Compress-Archive -LiteralPath $paths -DestinationPath $archive
             $check = Join-Path $work 'verify'
             Expand-Archive -LiteralPath $archive -DestinationPath $check
