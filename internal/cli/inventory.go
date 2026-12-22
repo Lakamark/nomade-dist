@@ -134,8 +134,8 @@ func writeInventory(out io.Writer, opts options, rows []item) error {
 }
 
 func listPreparations(ctx context.Context, repo *git.Repository, rows []item) error {
-	const prepared = "refs/nomadrelay/prepared/"
-	const metadata = "refs/nomadrelay/preparation-meta/"
+	const prepared = git.PreparedNamespace
+	const metadata = git.PreparationMetadataNamespace
 
 	out, err := repo.Run(ctx, "for-each-ref", "--format=%(refname)", prepared, metadata)
 	if err != nil {

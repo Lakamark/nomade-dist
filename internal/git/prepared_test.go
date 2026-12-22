@@ -117,7 +117,7 @@ func TestPreparedTargetRejectsInvalidTargetID(t *testing.T) {
 	_, err = repository.Run(
 		ctx,
 		"update-ref",
-		metadataNamespace+preparation.Name,
+		PreparationMetadataNamespace+preparation.Name,
 		blob,
 	)
 	if err != nil {
@@ -135,11 +135,11 @@ func TestPreparedTargetRejectsInvalidTargetID(t *testing.T) {
 		want string
 	}{
 		{
-			name: preparedNamespace + preparation.Name,
+			name: PreparedNamespace + preparation.Name,
 			want: commit,
 		},
 		{
-			name: metadataNamespace + preparation.Name,
+			name: PreparationMetadataNamespace + preparation.Name,
 			want: blob,
 		},
 	}

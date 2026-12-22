@@ -9,8 +9,12 @@ import (
 )
 
 const (
-	preparedNamespace = "refs/nomadrelay/prepared/"
-	metadataNamespace = "refs/nomadrelay/preparation-meta/"
+	// PreparedNamespace stores prepared distribution commits.
+	PreparedNamespace = "refs/nomadrelay/prepared/"
+
+	// PreparationMetadataNamespace stores the metadata associated
+	// with prepared distribution commits.
+	PreparationMetadataNamespace = "refs/nomadrelay/preparation-meta/"
 )
 
 var preparationName = regexp.MustCompile(
@@ -90,8 +94,8 @@ func (r *Repository) CreatePreparedRef(
 		return "", err
 	}
 
-	preparedRef := preparedNamespace + preparation.Name
-	metadataRef := metadataNamespace + preparation.Name
+	preparedRef := PreparedNamespace + preparation.Name
+	metadataRef := PreparationMetadataNamespace + preparation.Name
 
 	transaction := fmt.Sprintf(
 		"create %s %s\ncreate %s %s\n",
