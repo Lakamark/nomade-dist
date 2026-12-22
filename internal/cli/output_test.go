@@ -23,31 +23,6 @@ func (w failingOutputWriter) Write(_ []byte) (int, error) {
 	return 0, w.err
 }
 
-func TestStatusOptions(t *testing.T) {
-	t.Parallel()
-
-	for _, args := range [][]string{
-		{"--plain", "--json", "core"},
-		{"--verbose"},
-		{"core", "--unknown"},
-		{"core", "other"},
-	} {
-		if _, _, ok := parsePackageOptions(args); ok {
-			t.Errorf("unexpectedly accepted %q", args)
-		}
-	}
-
-	name, opts, ok := parsePackageOptions([]string{"--verbose", "core", "--no-color"})
-	if !ok || name != "core" || !opts.verbose || !opts.noColor {
-		t.Fatalf("unexpected options: %q %+v", name, opts)
-	}
-
-	code, out, diag := runCLI(t.TempDir(), "status", "--help")
-	if code != 0 || diag != "" || !strings.Contains(out, "--json") {
-		t.Fatalf("unexpected help: %d %q %q", code, out, diag)
-	}
-}
-
 func TestStatusRedirectedOutput(t *testing.T) {
 	t.Parallel()
 

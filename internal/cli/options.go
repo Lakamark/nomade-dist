@@ -18,22 +18,9 @@ type options struct {
 	all     bool
 }
 
-// parsePackageOptions parses command-line arguments for a command
-// that requires exactly one package name.
-func parsePackageOptions(args []string) (string, options, bool) {
-	return parseOptions(args, true)
-}
-
-// parseOptions parses shared command-line options.
-//
-// It rejects unknown flags, unexpected package names,
-// repeated dry-run flags and incompatible output formats.
-//
-// The returned boolean indicates whether the arguments are valid.
-func parseOptions(
-	args []string,
-	needsName bool,
-) (string, options, bool) {
+// parseArguments parses shared command-line arguments independently
+// of package selection requirements.
+func parseArguments(args []string) (string, options, bool) {
 	var opts options
 	var name string
 
@@ -67,8 +54,5 @@ func parseOptions(
 		}
 	}
 
-	validName := (name != "") == needsName
-	validFormat := !(opts.json && opts.plain)
-
-	return name, opts, validName && validFormat
+	return name, opts, !(opts.json && opts.plain)
 }

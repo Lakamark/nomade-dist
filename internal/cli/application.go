@@ -28,6 +28,15 @@ const helpMessage = usageMessage + `
 
 Use <command> --help for options.`
 
+var commandSyntax = map[string]string{
+	"list":    "list",
+	"status":  "status (<package> | --all)",
+	"prepare": "prepare <package>",
+	"publish": "publish <package> [--dry-run | --yes]",
+	"discard": "discard <package>",
+	"doctor":  "doctor",
+}
+
 // Main executes the CLI and returns its exit code.
 func Main() int {
 	ctx, stop := signal.NotifyContext(
@@ -84,8 +93,20 @@ func run(
 				fmt.Fprintf(stdout, "Usage: nomade-dist %s [--plain | --json] [--no-color] [--verbose]\n", syntax)
 				return exitSuccess
 			}
+
 			if name, opts, ok := parseCommand(command, args[1:]); ok {
+				if name == "" && !opts.all && requiresPackageName(command) {
+					writeDiagnosticf(
+						stderr,
+						"Missing package name. Run nomade-dist %s --help.\n",
+						command,
+					)
+
+					return exitInvalidUsage
+				}
+
 				ui := detectDisplay(stdout, stderr, opts)
+
 				switch {
 				case command == "discard":
 					return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
@@ -108,38 +129,53 @@ func run(
 	return exitInvalidUsage
 }
 
-var commandSyntax = map[string]string{
-	"list":    "list",
-	"status":  "status (<package> | --all)",
-	"prepare": "prepare <package>",
-	"publish": "publish <package> [--dry-run | --yes]",
-	"discard": "discard <package>",
-	"doctor":  "doctor",
+// requiresPackageName reports whether a known command requires
+// a package name unless an alternative selector is provided.
+func requiresPackageName(command string) bool {
+	return command != "list" && command != "doctor"
 }
 
+// parseCommand validates command-specific flags and delegates
+// shared argument parsing to parseArguments.
 func parseCommand(command string, args []string) (string, options, bool) {
 	var flags options
 	var rest []string
+
 	for _, arg := range args {
 		switch arg {
 		case "--all":
 			if command != "status" || flags.all {
 				return "", flags, false
 			}
+
 			flags.all = true
+
 		case "--yes":
 			if command != "publish" || flags.yes {
 				return "", flags, false
 			}
+
 			flags.yes = true
+
 		default:
 			rest = append(rest, arg)
 		}
 	}
-	needsName := !flags.all && command != "list" && command != "doctor"
-	name, opts, ok := parseOptions(rest, needsName)
+
+	name, opts, ok := parseArguments(rest)
+
 	opts.publish = command == "publish"
 	opts.prepare = command == "prepare"
-	opts.all, opts.yes = flags.all, flags.yes
-	return name, opts, ok && (!opts.dryRun || (opts.publish && !opts.yes))
+	opts.all = flags.all
+	opts.yes = flags.yes
+
+	if !ok || (opts.dryRun && (!opts.publish || opts.yes)) {
+		return "", opts, false
+	}
+
+	if name != "" && (opts.all || !requiresPackageName(command)) {
+		return "", opts, false
+	}
+
+	return name, opts, true
 }
