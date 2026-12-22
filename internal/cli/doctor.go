@@ -188,7 +188,7 @@ func checkConfiguration(dir string) check {
 	return check{
 		Name:   "Configuration",
 		OK:     true,
-		Detail: fmt.Sprintf("%d packages", len(cfg.Names())),
+		Detail: packageCount(len(cfg.Names())),
 	}
 }
 
