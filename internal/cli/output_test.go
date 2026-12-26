@@ -19,29 +19,55 @@ type failingOutputWriter struct {
 	err error
 }
 
+// Write always returns the configured write error.
 func (w failingOutputWriter) Write(_ []byte) (int, error) {
 	return 0, w.err
 }
 
+// TestStatusRedirectedOutput verifies that redirected output
+// remains plain and excludes interactive progress messages.
 func TestStatusRedirectedOutput(t *testing.T) {
 	t.Parallel()
 
-	r, w, err := os.Pipe()
+	reader, writer, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
 
-	if detectDisplay(w, w, options{}).rich {
+	defer reader.Close()
+	defer writer.Close()
+
+	if detectDisplay(writer, writer, options{}).rich {
 		t.Fatal("pipe must use plain output")
 	}
-	var buf bytes.Buffer
+
+	var out bytes.Buffer
+
 	ui := display{}
-	ui.startStep(context.Background(), &buf, "Loading")("Done", nil)
-	err = ui.render(&buf, options{}, report{Package: "core"}, distribution.UpToDate, 0)
-	if err != nil || buf.String() != "core: up to date\n" {
-		t.Fatalf("unexpected redirected output: %q %v", buf.String(), err)
+	ctx := context.Background()
+
+	finish := ui.startStep(ctx, &out, "Loading")
+	finish("Done", nil)
+
+	result := report{
+		Package: "core",
+	}
+
+	err = ui.render(
+		&out,
+		options{},
+		result,
+		distribution.UpToDate,
+		0,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "core: up to date\n"
+
+	if out.String() != want {
+		t.Errorf("expected %q, got %q", want, out.String())
 	}
 }
 
@@ -62,25 +88,25 @@ func TestStatusPresentation(t *testing.T) {
 		t.Run(status.String(), func(t *testing.T) {
 			t.Parallel()
 
-			testStatusPresentation(t, status, false)
-			testStatusPresentation(t, status, true)
+			t.Run("without color", func(t *testing.T) {
+				testStatusPresentation(t, status, false)
+			})
+
+			t.Run("with color", func(t *testing.T) {
+				testStatusPresentation(t, status, true)
+			})
 		})
 	}
 }
 
-// testStatusPresentation checks formatting, abbreviated revisions
-// and terminal control sequence handling for a single status.
+// testStatusPresentation checks status formatting, abbreviated
+// revisions and terminal control sequence handling.
 func testStatusPresentation(
 	t *testing.T,
 	status distribution.Status,
 	color bool,
 ) {
 	t.Helper()
-
-	ui := display{
-		rich:  true,
-		color: color,
-	}
 
 	result := report{
 		Package: "core",
@@ -90,22 +116,11 @@ func testStatusPresentation(
 		Ahead:   2,
 	}
 
-	var out bytes.Buffer
+	output := renderStatusForTest(t, result, status, color)
 
-	err := ui.render(
-		&out,
-		options{},
-		result,
-		status,
-		time.Second,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hasColor := strings.Contains(output, "\x1b[")
 
-	output := out.String()
-
-	if strings.Contains(output, "\033[") != color {
+	if hasColor != color {
 		t.Errorf("unexpected color mode: %q", output)
 	}
 
@@ -113,134 +128,332 @@ func testStatusPresentation(
 		t.Errorf("unsafe control sequence: %q", output)
 	}
 
-	expected := []string{
+	assertStatusContains(t, output,
 		status.String(),
 		"1234567 ",
 		"↑ 2 ahead",
 		"1.00s",
-	}
-
-	for _, want := range expected {
-		if !strings.Contains(output, want) {
-			t.Errorf("missing %q in %q", want, output)
-		}
-	}
+	)
 }
 
+// TestStatusRemoteLabel verifies that remote labels exclude
+// credentials, query parameters and unsupported locations.
 func TestStatusRemoteLabel(t *testing.T) {
 	t.Parallel()
 
-	if got := remoteLabel("https://user:secret@example.com/team/core.git?token=x#secret"); got != "example.com/team/core.git" {
-		t.Fatalf("unexpected remote label: %q", got)
+	raw := "https://user:secret@example.com/team/core.git?token=x#secret"
+	want := "example.com/team/core.git"
+
+	if got := remoteLabel(raw); got != want {
+		t.Fatalf("expected remote label %q, got %q", want, got)
 	}
-	for _, raw := range []string{"../local", "user@host:path", "https://%zz"} {
-		if remoteLabel(raw) != "" {
-			t.Errorf("expected omitted remote for %q", raw)
+
+	invalidRemotes := []string{
+		"../local",
+		"user@host:path",
+		"https://%zz",
+	}
+
+	for _, remote := range invalidRemotes {
+		if got := remoteLabel(remote); got != "" {
+			t.Errorf("expected omitted remote for %q", remote)
 		}
 	}
 }
 
+// TestStatusProgressStops verifies that progress indicators
+// stop after successful completion and cancellation.
 func TestStatusProgressStops(t *testing.T) {
 	t.Parallel()
 
-	var buf bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
 	ui := display{rich: true}
-	finish := ui.startStep(ctx, &buf, "Extracting")
+
+	var progress bytes.Buffer
+
+	finish := ui.startStep(ctx, &progress, "Extracting")
 	finish("Extracted", nil)
-	finish = ui.startStep(ctx, &buf, "Inspecting")
+
+	finish = ui.startStep(ctx, &progress, "Inspecting")
+
 	cancel()
 	finish("", ctx.Err())
-	if !strings.Contains(buf.String(), "✓ Extracted") || !strings.HasSuffix(buf.String(), "✗ Inspecting\n") {
-		t.Fatalf("unexpected progress: %q", buf.String())
+
+	output := progress.String()
+
+	if !strings.Contains(output, "✓ Extracted") {
+		t.Errorf("missing completed progress message: %q", output)
+	}
+
+	if !strings.HasSuffix(output, "✗ Inspecting\n") {
+		t.Errorf("unexpected cancellation message: %q", output)
 	}
 }
 
+// TestStatusJSONReportsColdAndWarmCache verifies JSON reports
+// before and after populating the subtree extraction cache.
 func TestStatusJSONReportsColdAndWarmCache(t *testing.T) {
 	t.Parallel()
 
 	f := newStatusFixture(t)
+
 	f.commitPackage("First", "Initial package")
+
 	target := f.extractPackage()
+
 	f.createDistribution(target)
 	f.commitPackage("Second", "Update package")
 	f.writeConfiguration()
 
-	for _, warm := range []bool{false, true} {
-		code, out, diag := runCLI(f.directory, "status", "--json", "core")
-		if code != 0 || diag != "" {
-			t.Fatalf("unexpected exit %d: %q", code, diag)
-		}
-		var result report
-		if err := json.Unmarshal([]byte(out), &result); err != nil {
-			t.Fatal(err)
-		}
-		if result.Status != "update available" || result.Cached != warm || result.Target != target ||
-			result.Local == "" || result.Ahead != 1 || result.Behind != 0 {
-			t.Fatalf("unexpected report: %+v", result)
-		}
+	// Cache checks must remain sequential.
+	assertStatusJSONCache(t, f.directory, target, false)
+	assertStatusJSONCache(t, f.directory, target, true)
+
+	assertVerbosePlainStatus(t, f.directory)
+}
+
+// assertStatusJSONCache verifies the JSON report and its
+// expected cache state for a package update.
+func assertStatusJSONCache(
+	t *testing.T,
+	directory string,
+	target string,
+	warm bool,
+) {
+	t.Helper()
+
+	code, out, diag := runCLI(
+		directory,
+		"status",
+		"--json",
+		"core",
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("unexpected exit %d: %q", code, diag)
 	}
 
-	code, out, diag := runCLI(f.directory, "status", "core", "--plain", "--verbose")
-	if code != 0 || out != "core: update available\n" || !strings.Contains(diag, "cache_hit=true ahead=1 behind=0") {
-		t.Fatalf("unexpected verbose result: %d %q %q", code, out, diag)
+	if diag != "" {
+		t.Fatalf("unexpected JSON diagnostics: %q", diag)
+	}
+
+	var result report
+
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("decode status report: %v", err)
+	}
+
+	if result.Status != "update available" {
+		t.Errorf("unexpected status: %q", result.Status)
+	}
+
+	if result.Cached != warm {
+		t.Errorf("expected cache state %t, got %t", warm, result.Cached)
+	}
+
+	if result.Target != target {
+		t.Errorf("expected target %q, got %q", target, result.Target)
+	}
+
+	if result.Local == "" {
+		t.Error("missing local revision")
+	}
+
+	if result.Ahead != 1 {
+		t.Errorf("expected 1 commit ahead, got %d", result.Ahead)
+	}
+
+	if result.Behind != 0 {
+		t.Errorf("expected 0 commits behind, got %d", result.Behind)
 	}
 }
 
+// assertVerbosePlainStatus verifies that verbose diagnostics
+// remain separate from the plain status output.
+func assertVerbosePlainStatus(t *testing.T, directory string) {
+	t.Helper()
+
+	code, out, diag := runCLI(
+		directory,
+		"status",
+		"core",
+		"--plain",
+		"--verbose",
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("unexpected exit %d: %q", code, diag)
+	}
+
+	want := "core: update available\n"
+
+	if out != want {
+		t.Errorf("expected %q, got %q", want, out)
+	}
+
+	assertStatusContains(t, diag,
+		"cache_hit=true ahead=1 behind=0",
+	)
+}
+
+// TestInteractiveStatusWorkflow verifies failure diagnostics,
+// transient progress and verbose completion messages.
 func TestInteractiveStatusWorkflow(t *testing.T) {
 	t.Parallel()
 
 	f := newStatusFixture(t)
+
 	f.commitPackage("Initial", "Add core")
 	f.writeConfiguration()
+
 	ui := display{rich: true}
-	var out, diag bytes.Buffer
-	runCore := func() int {
+
+	var out bytes.Buffer
+	var diag bytes.Buffer
+
+	runCore := func(opts options) int {
 		out.Reset()
 		diag.Reset()
-		return ui.runPackage(context.Background(), f.directory, "core", &out, &diag, options{})
+
+		return ui.runPackage(
+			context.Background(),
+			f.directory,
+			"core",
+			&out,
+			&diag,
+			opts,
+		)
 	}
 
-	if code := runCore(); code != exitFailure || out.Len() != 0 ||
-		!strings.Contains(diag.String(), "✗ Inspecting distribution") ||
-		!strings.Contains(diag.String(), `inspect package "core"`) {
-		t.Fatalf("unexpected failure report: %d %q %q", code, out.String(), diag.String())
-	}
+	// A missing distribution must produce visible diagnostics.
+	code := runCore(options{})
 
+	assertStatusInspectionFailure(
+		t,
+		code,
+		out.String(),
+		diag.String(),
+	)
+
+	// Create the distribution for successful inspections.
 	f.createDistribution(f.extractPackage())
-	if code := runCore(); code != exitSuccess {
+
+	// Standard interactive mode keeps progress transient.
+	code = runCore(options{})
+
+	if code != exitSuccess {
 		t.Fatalf("unexpected exit %d: %q", code, diag.String())
 	}
 
-	expectedProgress := []string{
+	assertTransientStatusProgress(t, diag.String())
+	assertInteractiveStatusOutput(t, out.String())
+
+	// Verbose mode preserves completed progress messages.
+	code = runCore(options{verbose: true})
+
+	if code != exitSuccess {
+		t.Fatalf("unexpected verbose exit %d: %q", code, diag.String())
+	}
+
+	assertVerboseStatusProgress(t, diag.String())
+	assertInteractiveStatusOutput(t, out.String())
+}
+
+// assertStatusInspectionFailure verifies that failed inspections
+// produce diagnostics without writing a successful report.
+func assertStatusInspectionFailure(
+	t *testing.T,
+	code int,
+	output string,
+	diagnostics string,
+) {
+	t.Helper()
+
+	if code != exitFailure {
+		t.Fatalf("expected failure, got exit %d", code)
+	}
+
+	if output != "" {
+		t.Fatalf("unexpected output after failure: %q", output)
+	}
+
+	assertStatusContains(t, diagnostics,
+		"✗ Inspecting distribution",
+		`inspect package "core"`,
+	)
+}
+
+// statusProgressMessages returns the successful completion
+// messages associated with a cached status inspection.
+func statusProgressMessages() []string {
+	return []string{
+		"✓ Configuration loaded",
+		"✓ Package resolved",
 		"✓ Package extracted from cache",
 		"✓ Distribution inspected",
 		"✓ Commits counted",
 	}
+}
 
-	for _, want := range expectedProgress {
-		if !strings.Contains(diag.String(), want) {
-			t.Errorf("missing %q from %q", want, diag.String())
-		}
+// assertTransientStatusProgress verifies that interactive
+// progress remains transient without duplicate headings
+// or persistent completion messages.
+func assertTransientStatusProgress(
+	t *testing.T,
+	progress string,
+) {
+	t.Helper()
+
+	if strings.Contains(progress, "NomadeDist") {
+		t.Error("unexpected standalone application heading")
 	}
 
-	expectedOutput := []string{
-		"core  ✓ up to date",
-		"↑ 0 ahead",
-		"↓ 0 behind",
-		"✓ Status checked in",
+	if !strings.Contains(progress, "Inspecting distribution") {
+		t.Error("missing interactive progress animation")
 	}
 
-	for _, want := range expectedOutput {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("missing %q from %q", want, out.String())
+	if !strings.Contains(progress, "\r") {
+		t.Error("missing interactive progress line reset")
+	}
+
+	for _, message := range statusProgressMessages() {
+		if strings.Contains(progress, message) {
+			t.Errorf("unexpected persistent progress message %q", message)
 		}
 	}
 }
 
-// TestRenderPropagatesWriteErrors verifies that rendering failures
-// are returned to the caller for every supported output format.
+// assertVerboseStatusProgress verifies that verbose mode
+// preserves successful completion messages.
+func assertVerboseStatusProgress(
+	t *testing.T,
+	progress string,
+) {
+	t.Helper()
+
+	assertStatusContains(t, progress, statusProgressMessages()...)
+}
+
+// assertInteractiveStatusOutput verifies the final interactive
+// status report independently of progress verbosity.
+func assertInteractiveStatusOutput(
+	t *testing.T,
+	output string,
+) {
+	t.Helper()
+
+	assertStatusContains(t, output,
+		"core  ✓ up to date",
+		"↑ 0 ahead",
+		"↓ 0 behind",
+		"✓ Status checked in",
+	)
+}
+
+// TestRenderPropagatesWriteErrors verifies that rendering
+// failures are returned for every supported output format.
 func TestRenderPropagatesWriteErrors(t *testing.T) {
 	t.Parallel()
 
@@ -296,8 +509,12 @@ func TestRenderPropagatesWriteErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			writer := failingOutputWriter{
+				err: writeErr,
+			}
+
 			err := tt.ui.render(
-				failingOutputWriter{err: writeErr},
+				writer,
 				tt.opts,
 				tt.result,
 				distribution.UpdateAvailable,
@@ -316,11 +533,9 @@ func TestRenderPropagatesWriteErrors(t *testing.T) {
 }
 
 // TestRichStatusDisplaysBrandedHeading verifies that interactive
-// package status reports display the shared NomadeDist heading.
+// package reports display the shared NomadeDist heading.
 func TestRichStatusDisplaysBrandedHeading(t *testing.T) {
 	t.Parallel()
-
-	ui := display{rich: true}
 
 	result := report{
 		Package: "core",
@@ -330,36 +545,22 @@ func TestRichStatusDisplaysBrandedHeading(t *testing.T) {
 		Target:  "c67d24b5",
 	}
 
-	var out bytes.Buffer
-
-	err := ui.render(
-		&out,
-		options{},
+	output := renderStatusForTest(
+		t,
 		result,
 		distribution.UpToDate,
-		time.Second,
+		false,
 	)
-	if err != nil {
-		t.Fatalf("render package status: %v", err)
-	}
 
-	expected := "NomadeDist  ›  Package status"
-
-	if !strings.Contains(out.String(), expected) {
-		t.Errorf("missing status heading %q", expected)
-	}
+	assertStatusContains(t, output,
+		"NomadeDist  ›  Package status",
+	)
 }
 
-// TestRichStatusDisplaysPropertyTable verifies that interactive
-// status reports present package properties and abbreviated
-// revisions in a two-column table.
+// TestRichStatusDisplaysPropertyTable verifies package properties
+// and abbreviated revisions in a two-column table.
 func TestRichStatusDisplaysPropertyTable(t *testing.T) {
 	t.Parallel()
-
-	ui := display{
-		rich:  true,
-		color: false,
-	}
 
 	result := report{
 		Package: "core",
@@ -371,46 +572,29 @@ func TestRichStatusDisplaysPropertyTable(t *testing.T) {
 		Ahead:   2,
 	}
 
-	var out bytes.Buffer
-
-	err := ui.render(
-		&out,
-		options{},
+	output := renderStatusForTest(
+		t,
 		result,
 		distribution.UpdateAvailable,
-		time.Second,
+		false,
 	)
-	if err != nil {
-		t.Fatalf("render package status: %v", err)
-	}
 
-	output := strings.Join(strings.Fields(out.String()), " ")
+	normalized := strings.Join(strings.Fields(output), " ")
 
-	expectedRows := []string{
+	assertStatusContains(t, normalized,
 		"│ PROPERTY │ VALUE │",
 		"│ Source │ packages/core │",
 		"│ Repository │ github.com/Lakamark/nomad-relay-core.git │",
 		"│ Branch │ main │",
 		"│ Local │ abc1234 │",
 		"│ Remote │ def5678 │",
-	}
-
-	for _, expected := range expectedRows {
-		if !strings.Contains(output, expected) {
-			t.Errorf("missing status property row %q", expected)
-		}
-	}
+	)
 }
 
+// TestRichStatusDisplaysDivergenceCounters verifies that both
+// Git divergence counters appear in the interactive report.
 func TestRichStatusDisplaysDivergenceCounters(t *testing.T) {
 	t.Parallel()
-
-	var out bytes.Buffer
-
-	d := display{
-		rich:  true,
-		color: false,
-	}
 
 	result := report{
 		Package: "core",
@@ -420,20 +604,61 @@ func TestRichStatusDisplaysDivergenceCounters(t *testing.T) {
 		Behind:  1,
 	}
 
-	err := d.render(
+	output := renderStatusForTest(
+		t,
+		result,
+		distribution.UpdateAvailable,
+		false,
+	)
+
+	assertStatusContains(t, output,
+		"↑ 2 ahead    ↓ 1 behind",
+	)
+}
+
+// renderStatusForTest renders an interactive package report
+// with a deterministic execution duration.
+func renderStatusForTest(
+	t *testing.T,
+	result report,
+	status distribution.Status,
+	color bool,
+) string {
+	t.Helper()
+
+	ui := display{
+		rich:  true,
+		color: color,
+	}
+
+	var out bytes.Buffer
+
+	err := ui.render(
 		&out,
 		options{},
 		result,
-		distribution.UpdateAvailable,
+		status,
 		time.Second,
 	)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("render package status: %v", err)
 	}
 
-	want := "↑ 2 ahead    ↓ 1 behind"
+	return out.String()
+}
 
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("expected divergence counters %q in %q", want, out.String())
+// assertStatusContains verifies that every expected fragment
+// appears in the supplied output.
+func assertStatusContains(
+	t *testing.T,
+	output string,
+	expected ...string,
+) {
+	t.Helper()
+
+	for _, fragment := range expected {
+		if !strings.Contains(output, fragment) {
+			t.Errorf("missing %q in %q", fragment, output)
+		}
 	}
 }

@@ -104,7 +104,7 @@ func (cmd *packageCommand) run(ctx context.Context) int {
 		return code
 	}
 
-	if cmd.ui.rich {
+	if cmd.ui.rich && cmd.options.usesDetailedProgress() {
 		writeDiagnostic(cmd.stderr, "NomadeDist")
 	}
 

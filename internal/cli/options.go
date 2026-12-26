@@ -38,6 +38,12 @@ const (
 	unsupportedOption
 )
 
+// usesDetailedProgress reports whether the selected command
+// or verbosity level requires persistent progress messages.
+func (opts options) usesDetailedProgress() bool {
+	return opts.verbose || opts.prepare || opts.publish || opts.review
+}
+
 // parseArguments parses shared command-line arguments independently
 // of package selection requirements.
 func parseArguments(args []string) (string, options, *argumentError) {
