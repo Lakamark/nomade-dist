@@ -20,7 +20,7 @@ func (ui display) renderRichInventory(
 			row.Package,
 			printable(row.Source),
 			printable(row.Branch),
-			ui.preparationIndicator(row.State),
+			terminalui.PreparationIndicator(printable(row.State), ui.color),
 		}
 	}
 

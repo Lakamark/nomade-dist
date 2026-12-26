@@ -86,3 +86,39 @@ func TestInventoryTableUsesHeadingColor(t *testing.T) {
 		}
 	}
 }
+
+// TestPreparationIndicatorUsesStateColor verifies that each
+// preparation indicator uses its semantic palette color.
+func TestPreparationIndicatorUsesStateColor(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		state string
+		label string
+		color string
+	}{
+		{"yes", "● Yes", SuccessColor},
+		{"no", "○ No", MutedColor},
+		{"incomplete", "◐ Incomplete", WarningColor},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			t.Parallel()
+
+			expected := lipgloss.NewStyle().
+				Foreground(lipgloss.Color(tt.color)).
+				Render(tt.label)
+
+			actual := PreparationIndicator(tt.state, true)
+
+			if actual != expected {
+				t.Errorf(
+					"expected preparation indicator %q, got %q",
+					expected,
+					actual,
+				)
+			}
+		})
+	}
+}

@@ -37,3 +37,31 @@ func RenderInventoryTable(rows [][]string, color bool) string {
 		MarginLeft(2).
 		Render(inventory.String())
 }
+
+// PreparationIndicator returns a human-readable preparation
+// state with a distinct symbol and optional semantic color.
+func PreparationIndicator(state string, color bool) string {
+	var label, foreground string
+
+	switch state {
+	case "yes":
+		label = "● Yes"
+		foreground = SuccessColor
+	case "no":
+		label = "○ No"
+		foreground = MutedColor
+	case "incomplete":
+		label = "◐ Incomplete"
+		foreground = WarningColor
+	default:
+		return state
+	}
+
+	if !color {
+		return label
+	}
+
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color(foreground)).
+		Render(label)
+}
