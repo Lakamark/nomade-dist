@@ -20,6 +20,7 @@ const helpMessage = usageMessage + `
 
   list                     List packages and local preparations
   status <package> | --all Inspect one package or all packages
+  init <package> --dry-run Preview the first package distribution
   prepare <package>        Pin an eligible update locally
   publish <package>        Confirm and push, or use --dry-run to simulate
   review <package>         Create a branch for a pull request, or use --dry-run
@@ -32,6 +33,7 @@ Use <command> --help for options.`
 var commandSyntax = map[string]string{
 	"list":    "list",
 	"status":  "status (<package> | --all)",
+	"init":    "init <package> --dry-run",
 	"prepare": "prepare <package>",
 	"publish": "publish <package> [--dry-run | --yes]",
 	"review":  "review <package> [--dry-run | --yes]",
@@ -135,6 +137,22 @@ func run(
 	ui := detectDisplay(stdout, stderr, opts)
 
 	switch {
+	case command == "init":
+		if !opts.dryRun {
+			writeDiagnostic(stderr, "Initialization currently requires --dry-run.")
+			return exitInvalidUsage
+		}
+
+		cmd := newPackageCommand(
+			ui,
+			directory,
+			name,
+			stdout,
+			stderr,
+			opts,
+		)
+
+		return cmd.previewInitialization(ctx)
 	case command == "discard":
 		return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
 
@@ -221,7 +239,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 		return "", opts, &argumentError{kind: conflictingPublishOptions}
 	}
 
-	if opts.dryRun && !opts.publish && !opts.review {
+	if opts.dryRun && !opts.publish && !opts.review && command != "init" {
 		return "", opts, &argumentError{
 			kind:   unsupportedOption,
 			option: "--dry-run",
