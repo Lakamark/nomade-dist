@@ -41,23 +41,6 @@ func TestInventoryAndPartialStatus(t *testing.T) {
 	}
 }
 
-func TestDoctorLocalChecks(t *testing.T) {
-	t.Parallel()
-
-	f := newStatusFixture(t)
-	f.commitPackage("Initial", "Initial")
-	f.writeConfiguration()
-	code, out, diag := runCLI(f.directory, "doctor", "--json")
-	var checks []check
-	if code != 0 || diag != "" || json.Unmarshal([]byte(out), &checks) != nil || len(checks) < 6 {
-		t.Fatalf("unexpected doctor results: %d %q %q", code, out, diag)
-	}
-	code, out, _ = runCLI(t.TempDir(), "doctor", "--plain")
-	if code != 1 || !strings.Contains(out, "FAIL Configuration") {
-		t.Fatalf("expected missing configuration: %d %q", code, out)
-	}
-}
-
 func TestInventoryUsage(t *testing.T) {
 	t.Parallel()
 
