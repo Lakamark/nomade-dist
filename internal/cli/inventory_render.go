@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
@@ -53,7 +54,7 @@ func (ui display) renderRichDistributionStatus(
 				row.Status,
 				ui.color,
 			),
-			printable(row.Error),
+			distributionStatusDetails(row),
 		}
 	}
 
@@ -86,4 +87,22 @@ func (ui display) preparationIndicator(state string) string {
 	default:
 		return printable(state)
 	}
+}
+
+// distributionStatusDetails returns the human-readable details
+// associated with a package inspection.
+//
+// Inspection errors take precedence over informational messages.
+// An uninitialized distribution is a valid inspection result
+// and must not be represented as an error.
+func distributionStatusDetails(row item) string {
+	if row.Error != "" {
+		return printable(row.Error)
+	}
+
+	if row.Status == distribution.NotInitialized.String() {
+		return "Remote repository is empty"
+	}
+
+	return ""
 }

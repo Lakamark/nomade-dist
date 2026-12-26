@@ -495,3 +495,191 @@ func TestRichStatusAllAvoidsDuplicateDiagnostics(t *testing.T) {
 		t.Error("duplicated inspection diagnostic")
 	}
 }
+
+// TestRichStatusAllExplainsUninitializedDistribution verifies
+// that an empty remote is presented as an informational state
+// without reporting an inspection failure.
+func TestRichStatusAllExplainsUninitializedDistribution(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	ui := display{
+		rich:  true,
+		color: false,
+	}
+
+	rows := []item{
+		{
+			Package: "core",
+			Branch:  "main",
+			Status:  "up to date",
+		},
+		{
+			Package: "toolkit",
+			Branch:  "main",
+			Status:  "not initialized",
+		},
+	}
+
+	var output strings.Builder
+
+	err := ui.renderRichDistributionStatus(&output, rows)
+	if err != nil {
+		t.Fatalf("unexpected rendering error: %v", err)
+	}
+
+	got := output.String()
+
+	for _, expected := range []string{
+		"✓ up to date",
+		"○ not initialized",
+		"Remote repository is empty",
+	} {
+		if !strings.Contains(got, expected) {
+			t.Errorf(
+				"missing expected content %q:\n%s",
+				expected,
+				got,
+			)
+		}
+	}
+
+	for _, unexpected := range []string{
+		"✗ failed",
+		"? unknown",
+		"unable to fetch",
+	} {
+		if strings.Contains(got, unexpected) {
+			t.Errorf(
+				"unexpected content %q:\n%s",
+				unexpected,
+				got,
+			)
+		}
+	}
+
+	if strings.Count(got, "Remote repository is empty") != 1 {
+		t.Error("expected exactly one empty repository explanation")
+	}
+
+	if rows[1].Error != "" {
+		t.Error("an empty repository must not become an inspection error")
+	}
+}
+
+func TestDistributionStatusDetails(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		row  item
+		want string
+	}{
+		{
+			name: "up to date",
+			row:  item{Status: "up to date"},
+			want: "",
+		},
+		{
+			name: "update available",
+			row:  item{Status: "update available"},
+			want: "",
+		},
+		{
+			name: "distribution ahead",
+			row:  item{Status: "distribution ahead"},
+			want: "",
+		},
+		{
+			name: "diverged histories",
+			row:  item{Status: "diverged histories"},
+			want: "",
+		},
+		{
+			name: "unrelated histories",
+			row:  item{Status: "unrelated histories"},
+			want: "",
+		},
+		{
+			name: "not initialized",
+			row:  item{Status: "not initialized"},
+			want: "Remote repository is empty",
+		},
+		{
+			name: "inspection failure",
+			row: item{
+				Status: "failed",
+				Error:  "unable to fetch the remote branch",
+			},
+			want: "unable to fetch the remote branch",
+		},
+		{
+			name: "error takes precedence over empty repository",
+			row: item{
+				Status: "not initialized",
+				Error:  "remote inspection interrupted",
+			},
+			want: "remote inspection interrupted",
+		},
+		{
+			name: "error without status",
+			row: item{
+				Error: "inspection failed",
+			},
+			want: "inspection failed",
+		},
+		{
+			name: "unknown status",
+			row:  item{Status: "unknown"},
+			want: "",
+		},
+		{
+			name: "unsupported status",
+			row:  item{Status: "unexpected status"},
+			want: "",
+		},
+		{
+			name: "empty item",
+			row:  item{},
+			want: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := distributionStatusDetails(tt.row)
+
+			if got != tt.want {
+				t.Errorf(
+					"expected details %q, got %q",
+					tt.want,
+					got,
+				)
+			}
+		})
+	}
+}
+
+func TestDistributionStatusDetailsSanitizesTerminalControls(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	row := item{
+		Status: "failed",
+		Error:  "\x1b[31mremote failure\x1b[0m",
+	}
+
+	got := distributionStatusDetails(row)
+
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("unexpected terminal escape sequence: %q", got)
+	}
+
+	if !strings.Contains(got, "remote failure") {
+		t.Errorf("expected readable error details, got %q", got)
+	}
+}
