@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 // TestRichInventoryDisplaysBrandedTitleWithoutColor verifies
@@ -173,7 +174,7 @@ func TestRichInventoryUsesBorderColor(t *testing.T) {
 	output := out.String()
 
 	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(borderColor))
+		Foreground(lipgloss.Color(terminalui.BorderColor))
 
 	corners := []string{"╭", "╮", "╰", "╯"}
 
@@ -209,7 +210,7 @@ func TestRichInventoryUsesHeadingColor(t *testing.T) {
 	output := out.String()
 
 	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(headingColor))
+		Foreground(lipgloss.Color(terminalui.HeadingColor))
 
 	headers := []string{
 		"PACKAGE",

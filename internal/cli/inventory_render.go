@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 // renderRichInventory writes the interactive package inventory
@@ -21,7 +22,7 @@ func (ui display) renderRichInventory(
 			style := lipgloss.NewStyle().Padding(0, 1)
 
 			if ui.color && row == table.HeaderRow {
-				style = style.Foreground(lipgloss.Color(headingColor))
+				style = style.Foreground(lipgloss.Color(terminalui.HeadingColor))
 			}
 
 			return style
@@ -30,7 +31,7 @@ func (ui display) renderRichInventory(
 	if ui.color {
 		inventory.BorderStyle(
 			lipgloss.NewStyle().
-				Foreground(lipgloss.Color(borderColor)),
+				Foreground(lipgloss.Color(terminalui.BorderColor)),
 		)
 	}
 
@@ -50,7 +51,7 @@ func (ui display) renderRichInventory(
 	_, err := fmt.Fprintf(
 		out,
 		"\n  %s\n\n%s\n",
-		ui.renderHeading("Package inventory"),
+		terminalui.RenderHeading("Package inventory", ui.color),
 		content,
 	)
 

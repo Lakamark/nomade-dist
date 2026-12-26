@@ -1,4 +1,4 @@
-package cli
+package ui
 
 import (
 	"strings"
@@ -7,20 +7,15 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// TestRenderHeadingUsesBrandColor verifies that interactive
-// headings apply the NomadeDist brand color when enabled.
+// TestRenderHeadingUsesBrandColor verifies that headings
+// use the shared brand color when colors are enabled.
 func TestRenderHeadingUsesBrandColor(t *testing.T) {
 	t.Parallel()
 
-	ui := display{
-		rich:  true,
-		color: true,
-	}
-
-	heading := ui.renderHeading("Package inventory")
+	heading := RenderHeading("Package inventory", true)
 
 	expectedBrand := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#C084FC")).
+		Foreground(lipgloss.Color(BrandColor)).
 		Render("NomadeDist")
 
 	if !strings.Contains(heading, expectedBrand) {
