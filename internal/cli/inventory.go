@@ -110,6 +110,8 @@ func (ui display) inventory(
 	return code
 }
 
+// writeInventory renders the package inventory according to
+// the requested output format and terminal capabilities.
 func (ui display) writeInventory(
 	out io.Writer,
 	opts options,
@@ -120,26 +122,41 @@ func (ui display) writeInventory(
 	}
 
 	if ui.rich && !opts.all {
-		if _, err := fmt.Fprint(out, "\n  Package inventory\n\n"); err != nil {
-			return err
-		}
+		return ui.renderRichInventory(out, rows)
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+
 	if !opts.all {
-		if _, err := fmt.Fprintln(table, "Package\tSource\tBranch\tPrepared"); err != nil {
+		if _, err := fmt.Fprintln(
+			table,
+			"Package\tSource\tBranch\tPrepared",
+		); err != nil {
 			return err
 		}
 	}
 
 	for _, row := range rows {
 		var err error
+
 		if opts.all {
-			_, err = fmt.Fprintf(table, "%s: %s\n", row.Package, row.Status)
+			_, err = fmt.Fprintf(
+				table,
+				"%s: %s\n",
+				row.Package,
+				row.Status,
+			)
 		} else {
-			_, err = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
-				row.Package, printable(row.Source), printable(row.Branch), row.State)
+			_, err = fmt.Fprintf(
+				table,
+				"%s\t%s\t%s\t%s\n",
+				row.Package,
+				printable(row.Source),
+				printable(row.Branch),
+				row.State,
+			)
 		}
+
 		if err != nil {
 			return err
 		}

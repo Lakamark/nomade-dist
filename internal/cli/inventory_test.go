@@ -122,3 +122,40 @@ func TestRichInventoryDisplaysTitle(t *testing.T) {
 		t.Fatalf("missing inventory heading: %q", out.String())
 	}
 }
+
+// TestRichInventoryDisplaysUppercaseHeaders verifies that
+// interactive inventory tables use uppercase column headings.
+func TestRichInventoryDisplaysUppercaseHeaders(t *testing.T) {
+	t.Parallel()
+
+	ui := display{rich: true}
+
+	rows := []item{
+		{
+			Package: "core",
+			Source:  "packages/core",
+			Branch:  "main",
+			State:   "no",
+		},
+	}
+
+	var out strings.Builder
+
+	if err := ui.writeInventory(&out, options{}, rows); err != nil {
+		t.Fatalf("write inventory: %v", err)
+	}
+
+	headers := []string{
+		"PACKAGE",
+		"SOURCE",
+		"BRANCH",
+		"PREPARED",
+	}
+
+	for _, header := range headers {
+		if !strings.Contains(out.String(), header) {
+			t.Errorf("missing inventory header %q in %q",
+				header, out.String())
+		}
+	}
+}
