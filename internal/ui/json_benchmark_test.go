@@ -6,11 +6,19 @@ import (
 )
 
 // BenchmarkColorizeJSON measures syntax highlighting performance
-// and memory allocations across different JSON document sizes.
+// and memory allocations across token-dense, string-heavy and
+// mixed JSON documents.
+//
+// The benchmark covers both typical CLI reports and larger
+// documents to detect performance and allocation regressions.
 func BenchmarkColorizeJSON(b *testing.B) {
 	small := `{"name":"Git","ok":true,"detail":"available"}`
 
-	tests := []struct {
+	mixed := `{"name":"core","ok":true,"detail":"` +
+		strings.Repeat("x", 512) +
+		`"}`
+
+	documents := []struct {
 		name string
 		data []byte
 	}{
@@ -30,15 +38,37 @@ func BenchmarkColorizeJSON(b *testing.B) {
 				"[" + strings.Repeat(small+",", 999) + small + "]",
 			),
 		},
+		{
+			name: "long_string_64KiB",
+			data: []byte(
+				`{"message":"` +
+					strings.Repeat("x", 64*1024) +
+					`"}`,
+			),
+		},
+		{
+			name: "long_string_1MiB",
+			data: []byte(
+				`{"message":"` +
+					strings.Repeat("x", 1024*1024) +
+					`"}`,
+			),
+		},
+		{
+			name: "mixed",
+			data: []byte(
+				"[" + strings.Repeat(mixed+",", 99) + mixed + "]",
+			),
+		},
 	}
 
-	for _, tt := range tests {
-		b.Run(tt.name, func(b *testing.B) {
+	for _, document := range documents {
+		b.Run(document.name, func(b *testing.B) {
 			b.ReportAllocs()
-			b.SetBytes(int64(len(tt.data)))
+			b.SetBytes(int64(len(document.data)))
 
 			for b.Loop() {
-				ColorizeJSON(tt.data)
+				ColorizeJSON(document.data)
 			}
 		})
 	}
