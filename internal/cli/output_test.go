@@ -662,3 +662,82 @@ func assertStatusContains(
 		}
 	}
 }
+
+// TestRichStatusUninitializedDistribution verifies that an empty
+// remote repository is presented without misleading divergence
+// counters or an empty remote commit property.
+func TestRichStatusUninitializedDistribution(t *testing.T) {
+	t.Parallel()
+
+	ui := display{
+		rich:  true,
+		color: false,
+	}
+
+	result := report{
+		Package: "toolkit",
+		Source:  "packages/toolkit",
+		Remote:  "github.com/Lakamark/nomad-relay-toolkit.git",
+		Branch:  "main",
+		Local:   "abcdef0123456789abcdef0123456789abcdef01",
+		Target:  "",
+	}
+
+	var output bytes.Buffer
+
+	err := ui.render(
+		&output,
+		options{},
+		result,
+		distribution.NotInitialized,
+		820*time.Millisecond,
+	)
+	if err != nil {
+		t.Fatalf("unexpected rendering error: %v", err)
+	}
+
+	got := output.String()
+
+	for _, expected := range []string{
+		"Package status",
+		"toolkit",
+		"○ not initialized",
+		"packages/toolkit",
+		"github.com/Lakamark/nomad-relay-toolkit.git",
+		"main",
+		"abcdef0",
+		"Remote",
+		"Not initialized",
+		"Remote repository is empty",
+		"Status checked in 0.82s",
+	} {
+		if !strings.Contains(got, expected) {
+			t.Errorf(
+				"missing expected content %q:\n%s",
+				expected,
+				got,
+			)
+		}
+	}
+
+	for _, unexpected := range []string{
+		"ahead",
+		"behind",
+		"✗ failed",
+		"? unknown",
+		"unable to fetch",
+		"Counting commits",
+	} {
+		if strings.Contains(got, unexpected) {
+			t.Errorf(
+				"unexpected content %q:\n%s",
+				unexpected,
+				got,
+			)
+		}
+	}
+
+	if strings.Count(got, "Remote repository is empty") != 1 {
+		t.Error("expected exactly one empty repository explanation")
+	}
+}

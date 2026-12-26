@@ -101,7 +101,7 @@ func distributionStatusDetails(row item) string {
 	}
 
 	if row.Status == distribution.NotInitialized.String() {
-		return "Remote repository is empty"
+		return emptyRemoteDetails
 	}
 
 	return ""
