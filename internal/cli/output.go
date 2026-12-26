@@ -180,7 +180,7 @@ func (d display) render(
 
 	switch {
 	case opts.json:
-		return json.NewEncoder(w).Encode(result)
+		return writeJSON(w, result, opts.pretty)
 
 	case d.rich:
 		if !opts.prepare && !opts.publish && !opts.review {
@@ -390,4 +390,15 @@ func (d display) startStep(
 			completed,
 		)
 	}
+}
+
+// writeJSON writes one newline-terminated JSON value.
+// Pretty output uses two spaces per indentation level.
+func writeJSON(w io.Writer, value any, pretty bool) error {
+	encoder := json.NewEncoder(w)
+	if pretty {
+		encoder.SetIndent("", "  ")
+	}
+
+	return encoder.Encode(value)
 }

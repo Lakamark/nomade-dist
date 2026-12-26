@@ -203,6 +203,9 @@ func argumentDiagnostic(command string, failure *argumentError) string {
 	case unknownOption:
 		return unknownOptionDiagnostic(command, failure.option)
 
+	case prettyRequiresJSON:
+		return "Option --pretty requires --json."
+
 	case conflictingOutputFormats:
 		return "Options --json and --plain cannot be used together."
 

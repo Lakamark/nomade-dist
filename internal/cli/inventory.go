@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -132,7 +131,7 @@ func (ui display) writeInventory(
 	rows []item,
 ) error {
 	if opts.json {
-		return json.NewEncoder(out).Encode(rows)
+		return writeJSON(out, rows, opts.pretty)
 	}
 
 	if ui.rich && !opts.all {

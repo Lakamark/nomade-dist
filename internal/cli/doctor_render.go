@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 
@@ -16,7 +15,7 @@ func (ui display) writeDoctorResults(
 	opts options,
 ) error {
 	if opts.json {
-		return json.NewEncoder(out).Encode(checks)
+		return writeJSON(out, checks, opts.pretty)
 	}
 
 	if ui.rich {

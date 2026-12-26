@@ -8,6 +8,7 @@ type options struct {
 	plain   bool
 	verbose bool
 	json    bool
+	pretty  bool
 	noColor bool
 
 	// Package operations.
@@ -31,6 +32,7 @@ type argumentErrorKind uint8
 const (
 	invalidArguments argumentErrorKind = iota
 	unknownOption
+	prettyRequiresJSON
 	conflictingOutputFormats
 	conflictingPublishOptions
 	conflictingPackageSelection
@@ -74,6 +76,9 @@ func parseArguments(args []string) (string, options, *argumentError) {
 		case "--json":
 			opts.json = true
 
+		case "--pretty":
+			opts.pretty = true
+
 		default:
 			if strings.HasPrefix(arg, "-") {
 				return "", opts, &argumentError{
@@ -92,6 +97,10 @@ func parseArguments(args []string) (string, options, *argumentError) {
 
 	if opts.json && opts.plain {
 		return "", opts, &argumentError{kind: conflictingOutputFormats}
+	}
+
+	if opts.pretty && !opts.json {
+		return "", opts, &argumentError{kind: prettyRequiresJSON}
 	}
 
 	return name, opts, nil

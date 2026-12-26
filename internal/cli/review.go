@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -65,7 +64,7 @@ func (cmd *packageCommand) reviewPackage(ctx context.Context) int {
 		}
 	}
 	if cmd.options.json {
-		err = json.NewEncoder(cmd.stdout).Encode(result)
+		err = writeJSON(cmd.stdout, result, cmd.options.pretty)
 	} else if result.DryRun {
 		_, err = fmt.Fprintf(cmd.stdout, "Dry run (no push): %s -> %s\nBase %s, source %s, merge %t\n",
 			result.Branch, printable(p.Branch), result.Remote, result.Local, result.Merge)
