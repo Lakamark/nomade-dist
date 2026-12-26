@@ -8,6 +8,7 @@ type options struct {
 	plain   bool
 	verbose bool
 	json    bool
+	pretty  bool
 	noColor bool
 
 	// Package operations.
@@ -31,12 +32,19 @@ type argumentErrorKind uint8
 const (
 	invalidArguments argumentErrorKind = iota
 	unknownOption
+	prettyRequiresJSON
 	conflictingOutputFormats
 	conflictingPublishOptions
 	conflictingPackageSelection
 	duplicateOption
 	unsupportedOption
 )
+
+// usesDetailedProgress reports whether the selected command
+// or verbosity level requires persistent progress messages.
+func (opts options) usesDetailedProgress() bool {
+	return opts.verbose || opts.prepare || opts.publish || opts.review
+}
 
 // parseArguments parses shared command-line arguments independently
 // of package selection requirements.
@@ -68,6 +76,9 @@ func parseArguments(args []string) (string, options, *argumentError) {
 		case "--json":
 			opts.json = true
 
+		case "--pretty":
+			opts.pretty = true
+
 		default:
 			if strings.HasPrefix(arg, "-") {
 				return "", opts, &argumentError{
@@ -86,6 +97,10 @@ func parseArguments(args []string) (string, options, *argumentError) {
 
 	if opts.json && opts.plain {
 		return "", opts, &argumentError{kind: conflictingOutputFormats}
+	}
+
+	if opts.pretty && !opts.json {
+		return "", opts, &argumentError{kind: prettyRequiresJSON}
 	}
 
 	return name, opts, nil

@@ -114,7 +114,7 @@ func run(
 	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
 		fmt.Fprintf(
 			stdout,
-			"Usage: nomade-dist %s [--plain | --json] [--no-color] [--verbose]\n",
+			"Usage: nomade-dist %s [--plain | --json [--pretty]] [--no-color] [--verbose]\n",
 			syntax,
 		)
 

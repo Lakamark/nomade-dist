@@ -61,6 +61,21 @@ For a protected branch, preview a separate pull request branch with
 `nomade-dist review logger --dry-run`. See the
 [review workflow](docs/review.md) before pushing.
 
+## JSON output
+
+Use `--json` for scripts and add `--pretty` for two-space indentation.
+On a compatible terminal, pretty JSON highlights keys and values.
+Add `--no-color` to copy the report without ANSI escape sequences.
+
+```sh
+nomade-dist doctor --json --pretty
+nomade-dist list --json --pretty --no-color
+nomade-dist status logger --json
+```
+
+Files and pipes receive uncolored JSON. See [Output formats](docs/commands/README.md#output-formats)
+for PowerShell examples, redirection and exit codes.
+
 ## Choose a guide
 
 | Goal | Guide |

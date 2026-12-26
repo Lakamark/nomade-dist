@@ -11,11 +11,7 @@ import (
 // loadPackage resolves the requested package and captures
 // its configured source and distribution destination.
 func (cmd *packageCommand) loadPackage(ctx context.Context) int {
-	finish := cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Loading configuration",
-	)
+	finish := cmd.startInspectionStep(ctx, "Loading configuration")
 
 	configuration, err := config.Load(cmd.configPath)
 
@@ -27,11 +23,7 @@ func (cmd *packageCommand) loadPackage(ctx context.Context) int {
 		return exitFailure
 	}
 
-	finish = cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Resolving package",
-	)
+	finish = cmd.startInspectionStep(ctx, "Resolving package")
 
 	pkg, err := configuration.Package(cmd.name)
 
@@ -63,11 +55,7 @@ func (cmd *packageCommand) loadPackage(ctx context.Context) int {
 // extractPackage resolves the package history from HEAD
 // and records whether the validated cache was reused.
 func (cmd *packageCommand) extractPackage(ctx context.Context) int {
-	finish := cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Extracting package",
-	)
+	finish := cmd.startInspectionStep(ctx, "Extracting package")
 
 	commit, cached, err := cmd.builder.Extract(
 		ctx,
@@ -97,11 +85,7 @@ func (cmd *packageCommand) extractPackage(ctx context.Context) int {
 // inspectPackage compares the extracted commit with the
 // configured distribution and preserves the inspected target.
 func (cmd *packageCommand) inspectPackage(ctx context.Context) int {
-	finish := cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Inspecting distribution",
-	)
+	finish := cmd.startInspectionStep(ctx, "Inspecting distribution")
 
 	status, target, err := cmd.builder.Inspect(
 		ctx,
@@ -127,11 +111,7 @@ func (cmd *packageCommand) countCommits(ctx context.Context) int {
 		return exitSuccess
 	}
 
-	finish := cmd.ui.startStep(
-		ctx,
-		cmd.stderr,
-		"Counting commits",
-	)
+	finish := cmd.startInspectionStep(ctx, "Counting commits")
 
 	ahead, behind, err := cmd.repository.CountDifferences(
 		ctx,
@@ -182,4 +162,23 @@ func reportCountFailure(err error, stderr io.Writer) int {
 	writeDiagnostic(stderr, "unable to count commits")
 
 	return exitFailure
+}
+
+// startInspectionStep starts an interactive progress indicator.
+// Successful status steps remain transient unless verbose output
+// is requested. Other package commands retain their existing
+// completion messages.
+func (cmd *packageCommand) startInspectionStep(
+	ctx context.Context,
+	title string,
+) func(string, error) {
+	finish := cmd.ui.startStep(ctx, cmd.stderr, title)
+
+	if cmd.options.usesDetailedProgress() {
+		return finish
+	}
+
+	return func(_ string, err error) {
+		finish("", err)
+	}
 }

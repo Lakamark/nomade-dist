@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 // display describes the presentation capabilities of the terminal.
@@ -42,17 +44,52 @@ type report struct {
 	Ref    string `json:"prepared_ref,omitempty"`
 }
 
-// detectDisplay determines whether rich output and ANSI colors
-// can be enabled for the current terminal.
+// detectDisplay determines the terminal capabilities of the
+// standard output and diagnostic streams independently.
 //
-// Rich output requires both output streams to be terminals.
-// Explicit output options and CI environments disable rich output.
+// Non-file writers, redirected files and pipes are treated
+// as non-interactive output destinations.
 func detectDisplay(
 	stdout io.Writer,
 	stderr io.Writer,
 	opts options,
 ) display {
-	if opts.plain || opts.json {
+	var outputTerminal bool
+	var diagnosticTerminal bool
+	var ansi bool
+
+	if out, ok := stdout.(*os.File); ok {
+		outputTerminal, ansi = terminal(out)
+	}
+
+	if diag, ok := stderr.(*os.File); ok {
+		diagnosticTerminal, _ = terminal(diag)
+	}
+
+	return resolveDisplay(
+		opts,
+		outputTerminal,
+		diagnosticTerminal,
+		ansi,
+	)
+}
+
+// resolveDisplay determines presentation capabilities from
+// command options, terminal characteristics and environment
+// variables.
+//
+// Rich presentation requires both streams to be interactive.
+// Pretty JSON highlighting requires only an ANSI-capable
+// standard output terminal.
+//
+// JSON output never enables rich progress indicators.
+func resolveDisplay(
+	opts options,
+	outputTerminal bool,
+	diagnosticTerminal bool,
+	ansi bool,
+) display {
+	if opts.plain {
 		return display{}
 	}
 
@@ -60,26 +97,22 @@ func detectDisplay(
 		return display{}
 	}
 
-	out, outputIsFile := stdout.(*os.File)
-	diag, diagnosticIsFile := stderr.(*os.File)
-
-	if !outputIsFile || !diagnosticIsFile {
-		return display{}
-	}
-
-	outputTerminal, ansi := terminal(out)
-	diagnosticTerminal, _ := terminal(diag)
-
-	rich := outputTerminal && diagnosticTerminal
-
-	color := rich &&
+	color := outputTerminal &&
 		ansi &&
 		!opts.noColor &&
 		os.Getenv("NO_COLOR") == ""
 
+	if opts.json {
+		return display{
+			color: opts.pretty && color,
+		}
+	}
+
+	rich := outputTerminal && diagnosticTerminal
+
 	return display{
 		rich:  rich,
-		color: color,
+		color: rich && color,
 	}
 }
 
@@ -125,30 +158,10 @@ func (d display) paint(text, color string) string {
 	return "\033[" + color + "m" + text + "\033[0m"
 }
 
-// label returns the symbol and color associated with a
-// distribution status.
+// label renders the standard distribution status using
+// the shared terminal presentation component.
 func (d display) label(status distribution.Status) string {
-	symbol := "?"
-	color := "37"
-
-	switch status {
-	case distribution.UpToDate:
-		symbol, color = "✓", "32"
-
-	case distribution.UpdateAvailable:
-		symbol, color = "↑", "94"
-
-	case distribution.DistributionAhead:
-		symbol, color = "↓", "33"
-
-	case distribution.Diverged:
-		symbol, color = "↔", "38;5;208"
-
-	case distribution.Unrelated:
-		symbol, color = "!", "31"
-	}
-
-	return d.paint(symbol+" "+status.String(), color)
+	return terminalui.RenderStatusLabel(status, false, d.color)
 }
 
 // resultLabel selects the label for a completed package operation.
@@ -199,9 +212,13 @@ func (d display) render(
 
 	switch {
 	case opts.json:
-		return json.NewEncoder(w).Encode(result)
+		return d.renderJSON(w, result, opts)
 
 	case d.rich:
+		if !opts.prepare && !opts.publish && !opts.review {
+			return d.renderRichStatus(w, result, status, elapsed)
+		}
+
 		return d.renderRich(w, result, status, elapsed)
 
 	default:
@@ -384,6 +401,12 @@ func (d display) startStep(
 		// Wait for the animation to release the diagnostic stream.
 		<-done
 
+		// Clear the progress line when no completion message is requested.
+		if err == nil && completed == "" {
+			writeDiagnosticf(w, "\r%*s\r", len(title)+4, "")
+			return
+		}
+
 		icon := d.paint("✓", "32")
 
 		if err != nil {
@@ -399,4 +422,45 @@ func (d display) startStep(
 			completed,
 		)
 	}
+}
+
+// writeJSON writes one newline-terminated JSON value.
+// Pretty output uses two spaces per indentation level.
+func writeJSON(w io.Writer, value any, pretty bool) error {
+	encoder := json.NewEncoder(w)
+	if pretty {
+		encoder.SetIndent("", "  ")
+	}
+
+	return encoder.Encode(value)
+}
+
+// renderJSON writes a JSON value using the selected output
+// format and the terminal's available color capabilities.
+//
+// Compact JSON and uncolored output are written directly to
+// the destination without an intermediate rendering buffer.
+//
+// Syntax highlighting is applied only to pretty JSON when
+// terminal colors are enabled.
+func (d display) renderJSON(
+	w io.Writer,
+	value any,
+	opts options,
+) error {
+	if !opts.pretty || !d.color {
+		return writeJSON(w, value, opts.pretty)
+	}
+
+	var buffer bytes.Buffer
+
+	if err := writeJSON(&buffer, value, true); err != nil {
+		return err
+	}
+
+	highlighted := terminalui.ColorizeJSON(buffer.Bytes())
+
+	_, err := io.WriteString(w, highlighted)
+
+	return err
 }

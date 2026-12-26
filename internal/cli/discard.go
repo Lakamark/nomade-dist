@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -107,7 +106,7 @@ func (ui display) writeDiscardResult(
 			"discarded_commit": commit,
 		}
 
-		return json.NewEncoder(stdout).Encode(result)
+		return ui.renderJSON(stdout, result, opts)
 	}
 
 	if ui.rich {

@@ -2,14 +2,18 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"io"
 	"path/filepath"
+	"time"
 
 	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/git"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
+
+// repositoryHeadLabel identifies the repository revision
+// diagnostic across all supported output formats.
+const repositoryHeadLabel = "Repository HEAD"
 
 // check represents the public result of a local diagnostic.
 type check struct {
@@ -27,6 +31,8 @@ func (ui display) doctor(
 	diag io.Writer,
 	opts options,
 ) int {
+	start := time.Now()
+
 	if code, handled := reportContextError(ctx.Err(), diag); handled {
 		return code
 	}
@@ -45,13 +51,31 @@ func (ui display) doctor(
 		return exitFailure
 	}
 
+	failed := 0
+
 	for _, result := range checks {
 		if !result.OK {
-			return exitFailure
+			failed++
 		}
 	}
 
+	if ui.rich && !opts.json {
+		summary := terminalui.RenderDoctorSummary(
+			len(checks),
+			failed,
+			time.Since(start),
+			ui.color,
+		)
+
+		writeDiagnosticf(diag, "\n  %s\n", summary)
+	}
+
+	if failed > 0 {
+		return exitFailure
+	}
+
 	return exitSuccess
+
 }
 
 // runDoctorChecks collects local diagnostics without exposing
@@ -84,7 +108,7 @@ func runDoctorChecks(
 	head, err := repository.Head(ctx)
 
 	checks = append(checks, newDoctorCheck(
-		"Repository HEAD",
+		repositoryHeadLabel,
 		head,
 		"unable to resolve repository HEAD",
 		err,
@@ -190,50 +214,4 @@ func checkConfiguration(dir string) check {
 		OK:     true,
 		Detail: packageCount(len(cfg.Names())),
 	}
-}
-
-// writeDoctorResults renders local diagnostics as JSON
-// or human-readable output.
-func (ui display) writeDoctorResults(
-	out io.Writer,
-	checks []check,
-	opts options,
-) error {
-	if opts.json {
-		return json.NewEncoder(out).Encode(checks)
-	}
-
-	for _, result := range checks {
-		label := ui.doctorLabel(result.OK)
-
-		_, err := fmt.Fprintf(
-			out,
-			"%s %s: %s\n",
-			label,
-			result.Name,
-			result.Detail,
-		)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// doctorLabel returns the appropriate terminal status label.
-func (ui display) doctorLabel(ok bool) string {
-	if ui.rich {
-		if ok {
-			return ui.paint("✓", "32")
-		}
-
-		return ui.paint("✗", "31")
-	}
-
-	if ok {
-		return "OK"
-	}
-
-	return "FAIL"
 }

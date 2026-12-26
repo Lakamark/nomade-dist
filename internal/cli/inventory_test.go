@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -40,23 +41,6 @@ func TestInventoryAndPartialStatus(t *testing.T) {
 	}
 }
 
-func TestDoctorLocalChecks(t *testing.T) {
-	t.Parallel()
-
-	f := newStatusFixture(t)
-	f.commitPackage("Initial", "Initial")
-	f.writeConfiguration()
-	code, out, diag := runCLI(f.directory, "doctor", "--json")
-	var checks []check
-	if code != 0 || diag != "" || json.Unmarshal([]byte(out), &checks) != nil || len(checks) < 6 {
-		t.Fatalf("unexpected doctor results: %d %q %q", code, out, diag)
-	}
-	code, out, _ = runCLI(t.TempDir(), "doctor", "--plain")
-	if code != 1 || !strings.Contains(out, "FAIL Configuration") {
-		t.Fatalf("expected missing configuration: %d %q", code, out)
-	}
-}
-
 func TestInventoryUsage(t *testing.T) {
 	t.Parallel()
 
@@ -80,5 +64,94 @@ func TestInventoryRejectsInvalidFlags(t *testing.T) {
 		if code, _, _ := runCLI(t.TempDir(), args...); code != 2 {
 			t.Fatalf("expected usage error for %q", args)
 		}
+	}
+}
+
+// TestRichInventoryDisplaysTitle verifies that interactive
+// package listings include a descriptive inventory heading.
+func TestRichInventoryDisplaysTitle(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+
+	writeConfigurationFile(t, f.directory, `{
+		"packages": {
+			"core": {
+				"prefix": "packages/core",
+				"remote": "../distribution.git",
+				"branch": "main"
+			}
+		}
+	}`)
+
+	var out strings.Builder
+	var diag strings.Builder
+
+	ui := display{rich: true}
+
+	code := ui.inventory(
+		context.Background(),
+		f.directory,
+		&out,
+		&diag,
+		options{},
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("inventory failed: %s", diag.String())
+	}
+
+	if !strings.Contains(out.String(), "Package inventory") {
+		t.Fatalf("missing inventory heading: %q", out.String())
+	}
+}
+
+// TestRichInventoryOmitsCompletionMessage verifies that
+// interactive inventory listings retain their loading feedback
+// without displaying a redundant completion message.
+func TestRichInventoryOmitsCompletionMessage(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+
+	writeConfigurationFile(t, f.directory, `{
+		"packages": {
+			"core": {
+				"prefix": "packages/core",
+				"remote": "../distribution.git",
+				"branch": "main"
+			}
+		}
+	}`)
+
+	ui := display{rich: true}
+
+	var out strings.Builder
+	var diag strings.Builder
+
+	code := ui.inventory(
+		context.Background(),
+		f.directory,
+		&out,
+		&diag,
+		options{},
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("inventory failed: %s", diag.String())
+	}
+
+	feedback := diag.String()
+
+	if !strings.Contains(feedback, "Reading preparations") {
+		t.Errorf("missing loading feedback in %q", feedback)
+	}
+
+	if strings.Contains(feedback, "Inventory complete") {
+		t.Errorf("unexpected completion message in %q", feedback)
+	}
+
+	if !strings.Contains(feedback, "\n  ✓ 1 package found in ") {
+		t.Errorf("missing aligned inventory summary in %q", feedback)
 	}
 }

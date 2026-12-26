@@ -15,6 +15,64 @@
 The examples use the [NomadRelay Core mapping](../../nomade-dist.example.json).
 Substitute your own package ID.
 
+## Output formats
+
+Use the same output options with `doctor`, `list`, `status` (including
+`--all`), `prepare`, `publish`, `review` and `discard`. Formatting changes
+how a result is displayed. It does not simulate an operation or skip
+confirmation.
+
+| Goal | Options |
+|---|---|
+| Read text without interactive formatting | `--plain` |
+| Send compact JSON to a script | `--json` |
+| Inspect indented JSON in a terminal | `--json --pretty` |
+| Copy indented JSON without terminal escape sequences | `--json --pretty --no-color` |
+
+`--pretty` requires `--json`. Combining `--plain` and `--json` is also
+invalid. Both mistakes return exit code `2`.
+
+### JSON in a terminal
+
+```sh
+nomade-dist doctor --json --pretty
+nomade-dist list --json --pretty --no-color
+nomade-dist status --all --json --pretty
+nomade-dist review core --dry-run --json --pretty
+```
+
+Pretty printing uses two spaces per level and keeps the same fields
+and values as compact JSON. Neither JSON mode displays progress animations.
+
+Only pretty JSON can include ANSI highlighting. Standard output must
+be an ANSI-capable terminal. Redirecting only standard error leaves
+highlighting available. Use `--no-color` to turn it off. A nonempty
+`NO_COLOR` or `CI` variable, or `TERM=dumb`, also disables color.
+
+### Files and pipelines
+
+NomadeDist omits ANSI codes when standard output goes to a file or
+pipe. Keep standard error separate so diagnostics stay out of the JSON.
+
+Save a readable report in a POSIX shell.
+
+```sh
+nomade-dist doctor --json --pretty > doctor.json
+```
+
+In PowerShell, inspect failed checks and keep the CLI exit code.
+
+```powershell
+$report = nomade-dist doctor --json
+$doctorExit = $LASTEXITCODE
+$checks = ($report -join "`n") | ConvertFrom-Json
+$checks | Where-Object { -not $_.ok }
+```
+
+Check the exit code even when the JSON parses successfully. For example,
+`doctor` can return a complete report and exit with code `1` when a
+configuration check fails.
+
 ## Argument diagnostics
 
 NomadeDist provides specific diagnostics for common command-line
@@ -90,37 +148,17 @@ two commits using ancestry and Git tree contents.
 
 ### Choose the output format
 
-In an interactive Windows or Linux terminal, the CLI shows progress,
-reports cache reuse and displays the two compared commits. For example:
+With both streams connected to a supported interactive terminal,
+`status core` clears successful progress messages and shows the final
+package report. Add `--verbose` to keep completed steps and include
+commit IDs, cache reuse and divergence counts on standard error.
 
-```text
-NomadeDist
-  ✓ Configuration loaded
-  ✓ Package resolved
-  ✓ Package extracted from cache
-  ✓ Distribution inspected
-  ✓ Commits counted
-
-  core  ↑ update available
-
-  Source    packages/core
-  Repo      github.com/Lakamark/nomad-relay-core.git
-  Branch    main
-  Local     a0eb46c    ahead 2
-  Remote    56dc14f    behind 0
-
-  Completed in 1.02s
-```
-
-Redirecting either stream selects plain output by default. Use
-`--plain` for a single line or `--json` for structured results.
-Use `--no-color` or set `NO_COLOR` to disable colors. Add `--verbose`
-for commit IDs, cache reuse and counts on stderr.
+Redirecting either stream disables the default rich text layout.
+For structured reports, see [Output formats](#output-formats).
 
 ```sh
-nomade-dist status --help
 nomade-dist status core --plain
-nomade-dist status core --json
+nomade-dist status core --json --pretty
 nomade-dist status core --no-color --verbose
 ```
 

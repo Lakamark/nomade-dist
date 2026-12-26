@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 	"github.com/Lakamark/nomade-dist/internal/git"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 type item struct {
@@ -73,7 +73,12 @@ func (ui display) inventory(
 	} else {
 		err = listPreparations(ctx, repo, rows)
 	}
-	finish("Inventory complete", err)
+
+	if opts.all {
+		finish("Inventory complete", err)
+	} else {
+		finish("", err)
+	}
 
 	if err != nil {
 		if code, handled := reportContextError(err, diag); handled {
@@ -93,12 +98,20 @@ func (ui display) inventory(
 		}
 	}
 
-	if err := writeInventory(out, opts, rows); err != nil {
+	if err := ui.writeInventory(out, opts, rows); err != nil {
 		writeDiagnostic(diag, "unable to write inventory")
 		return exitFailure
 	}
 
-	if opts.verbose || ui.rich {
+	if ui.rich && !opts.all && !opts.json {
+		summary := terminalui.RenderInventorySummary(
+			packageCount(len(rows)),
+			time.Since(start),
+			ui.color,
+		)
+
+		writeDiagnosticf(diag, "\n  %s\n", summary)
+	} else if opts.verbose || ui.rich {
 		writeDiagnosticf(
 			diag,
 			"%s in %.2fs\n",
@@ -110,26 +123,53 @@ func (ui display) inventory(
 	return code
 }
 
-func writeInventory(out io.Writer, opts options, rows []item) error {
+// writeInventory renders the package inventory according to
+// the requested output format and terminal capabilities.
+func (ui display) writeInventory(
+	out io.Writer,
+	opts options,
+	rows []item,
+) error {
 	if opts.json {
-		return json.NewEncoder(out).Encode(rows)
+		return ui.renderJSON(out, rows, opts)
+	}
+
+	if ui.rich && !opts.all {
+		return ui.renderRichInventory(out, rows)
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+
 	if !opts.all {
-		if _, err := fmt.Fprintln(table, "Package\tSource\tBranch\tPrepared"); err != nil {
+		if _, err := fmt.Fprintln(
+			table,
+			"Package\tSource\tBranch\tPrepared",
+		); err != nil {
 			return err
 		}
 	}
 
 	for _, row := range rows {
 		var err error
+
 		if opts.all {
-			_, err = fmt.Fprintf(table, "%s: %s\n", row.Package, row.Status)
+			_, err = fmt.Fprintf(
+				table,
+				"%s: %s\n",
+				row.Package,
+				row.Status,
+			)
 		} else {
-			_, err = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n",
-				row.Package, printable(row.Source), printable(row.Branch), row.State)
+			_, err = fmt.Fprintf(
+				table,
+				"%s\t%s\t%s\t%s\n",
+				row.Package,
+				printable(row.Source),
+				printable(row.Branch),
+				row.State,
+			)
 		}
+
 		if err != nil {
 			return err
 		}
