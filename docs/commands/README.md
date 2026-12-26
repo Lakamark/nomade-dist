@@ -5,6 +5,8 @@
 | `doctor` | Check the local environment. |
 | `list` | Show configured packages and preparation presence. |
 | `status <package>` or `status --all` | Fetch and compare. Local cache references may be created. |
+| `init <package> --dry-run` | Preview the first distribution without pushing. |
+| `init <package>` | Confirm, create and verify the initial branch. |
 | `prepare <package>` | Check the destination and save an eligible update locally. |
 | `publish <package> --dry-run` | Recheck the preparation without pushing. |
 | `publish <package>` | Request confirmation and update the remote branch. |
@@ -18,7 +20,7 @@ Substitute your own package ID.
 ## Output formats
 
 Use the same output options with `doctor`, `list`, `status` (including
-`--all`), `prepare`, `publish`, `review` and `discard`. Formatting changes
+`--all`), `init`, `prepare`, `publish`, `review` and `discard`. Formatting changes
 how a result is displayed. It does not simulate an operation or skip
 confirmation.
 
@@ -166,13 +168,14 @@ nomade-dist status core --no-color --verbose
 
 | Plain output | Meaning |
 |---|---|
+| `core: not initialized` | The remote advertised no references. |
 | `core: up to date` | The commits are identical, or they share history and have identical trees. |
 | `core: update available` | The extracted package is ahead of the distribution and the trees differ. |
 | `core: distribution ahead` | The distribution is ahead of the extracted package and the trees differ. |
 | `core: diverged histories` | Both sides have commits since their common ancestor and the trees differ. |
 | `core: unrelated histories` | The commits have no common ancestor, even if their trees match. |
 
-**All five results return exit code 0.** In automation, check the output
+**All six results return exit code 0.** In automation, check the output
 to determine whether the package is up to date. The exit code tells you
 whether inspection succeeded.
 
@@ -200,6 +203,51 @@ A cleanup failure alone causes the inspection to fail.
 
 See [Distribution status command](../status-command.md) for the
 execution workflow, error examples and limitations.
+
+## Initialize an empty repository
+
+Use `init` once per new destination. Create an empty repository on the
+hosting service first. Keep the source package in the monorepo. No nested
+Git repository or local preparation is needed.
+
+From the monorepo root, replace `core` with your configured package ID.
+
+```sh
+nomade-dist status core
+nomade-dist init core --dry-run
+nomade-dist init core --dry-run --json --pretty
+```
+
+A preview can populate the local extraction cache. It never pushes.
+Review the configured URL, repository visibility, target branch and
+package history, including deleted files and old secrets. The source is
+the package history extracted from committed `HEAD`. A preview does not
+reserve the branch or pin a later invocation to that commit.
+
+To publish, run `nomade-dist init core`. Check the full commit ID in the
+prompt and type `yes` to continue. For destinations without a printable
+URL, check the mapping in `nomade-dist.json` directly. In automation,
+`nomade-dist init core --yes --json` authorizes a real push without a
+prompt. Do not combine `--yes` with `--dry-run`. There is no bulk init.
+
+The CLI rechecks the source and configuration after consent. It refuses
+destinations advertising any references, including tags. A create-only
+lease protects the target if someone creates it after the last check.
+Git cannot lock the entire repository during this operation. Other refs
+may be hidden by the server or created concurrently. Coordinate with
+other writers if repository-wide exclusivity is required.
+
+A successful push is followed by a fetch that verifies the remote tip.
+JSON previews include `"status": "not initialized"` and `"dry_run": true`.
+Verified results include `"status": "initialized"`, `"published": true` and
+matching `local_commit` and `remote_commit`. Run `nomade-dist status core`
+to inspect the new distribution. Use the normal update workflow thereafter.
+
+If the push is interrupted, verification fails or reporting fails, the
+branch may already exist. Inspect the exact remote branch and compare
+its full commit ID with the intended package commit before retrying.
+Do not delete or force-update a branch to make initialization succeed.
+If server rules prevent branch creation, ask the repository maintainer.
 
 ## Prepare a local distribution
 

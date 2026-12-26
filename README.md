@@ -45,7 +45,7 @@ are welcome.
 
 [Install the CLI](docs/installation.md) and put it on your PATH.
 In your monorepo root, create [nomade-dist.json](docs/configuration.md)
-with your own directory, repository and existing branch. Then run these
+with your own directory, repository and target branch. Then run these
 commands, replacing `logger` with your package ID.
 
 ```sh
@@ -56,6 +56,12 @@ nomade-dist status logger
 
 These commands never push. Only committed content at `HEAD` participates
 in the comparison. A successful inspection can still report divergence.
+
+For a new, empty destination, run `nomade-dist init logger --dry-run`.
+Check the repository, branch and extracted history before running
+`nomade-dist init logger` to confirm the first push. Read the
+[initialization guide](docs/commands/README.md#initialize-an-empty-repository)
+for consent, concurrency and recovery details.
 
 For a protected branch, preview a separate pull request branch with
 `nomade-dist review logger --dry-run`. See the
@@ -82,7 +88,7 @@ for PowerShell examples, redirection and exit codes.
 |---|---|
 | Check a package for the first time | [Getting started](docs/getting-started.md) |
 | Map directories to destinations | [Configuration](docs/configuration.md) |
-| Inspect, prepare, simulate, publish or discard | [Command reference](docs/commands/README.md) |
+| Inspect, initialize, prepare, simulate, publish or discard | [Command reference](docs/commands/README.md) |
 | Use another monorepo | [PHP](docs/examples/php.md), [TypeScript](docs/examples/typescript.md), [Go](docs/examples/go.md) |
 | Manage three languages with one JSON file | [Mixed monorepo example](docs/examples/mixed-monorepo.md) |
 | Resolve unexpected results | [Troubleshooting](docs/troubleshooting.md) |
@@ -217,7 +223,7 @@ JSON decoding, size limits, validation, destination conflicts and file
 errors. The suite also loads the example configuration.
 
 Integration tests exercise Git operations, cache integrity, remote
-fetching and all five CLI status results using isolated local repositories.
+fetching and CLI status results using isolated local repositories.
 Cancellation and deadline tests use a local TCP listener to simulate an
 unresponsive endpoint without relying on external Git hosting services.
 

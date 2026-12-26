@@ -2,7 +2,10 @@
 
 Create `nomade-dist.json` in the directory where you run the CLI.
 Use the monorepo root. Replace both example URLs with repositories
-you control and confirm the named branches exist.
+you control. For an existing distribution, confirm the named branch exists.
+For a new distribution, create the remote repository without a README,
+license or initial commit. Choose the branch to create and follow the
+[initialization guide](commands/README.md#initialize-an-empty-repository).
 
 ```json
 {
