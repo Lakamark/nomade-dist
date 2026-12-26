@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
@@ -56,7 +57,7 @@ func (cmd *packageCommand) initializePackage(ctx context.Context) int {
 		return cmd.renderInitializationPreview()
 	}
 
-	return cmd.publishInitialization(ctx)
+	return cmd.publishInitialization(ctx, os.Stdin)
 }
 
 // renderInitializationPreview describes the proposed initial

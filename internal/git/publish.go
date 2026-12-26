@@ -109,7 +109,7 @@ func (r *Repository) pushWithLease(ctx context.Context, env []string, url, branc
 
 	// The explicit push URL disables pushInsteadOf. The lease is an exact
 	// compare-and-swap, in addition to the ancestry check above.
-	_, err := r.runWithEnvironment(pushCtx, env,
+	output, err := r.runWithEnvironment(pushCtx, env,
 		"-c", key+".url="+url, "-c", key+".pushurl="+url,
 		"push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
 		"--force-with-lease="+ref+":"+expected, "--", alias, commit+":"+ref)
@@ -118,6 +118,16 @@ func (r *Repository) pushWithLease(ctx context.Context, env []string, url, branc
 
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPublishUncertain, err)
+	}
+	// Git reports success for an identical tip even when a create-only
+	// lease was requested. Require the porcelain flag for a new ref.
+	if expected == "" {
+		for _, line := range strings.Split(output, "\n") {
+			if strings.HasPrefix(line, "*\t"+commit+":"+ref+"\t") {
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: Git did not confirm branch creation", ErrPublishUncertain)
 	}
 	return nil
 }

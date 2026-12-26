@@ -76,6 +76,11 @@ func TestInitialLeaseRejectsConcurrentFastForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A matching tip produces a successful Git exit without creating a ref.
+	err = local.pushWithLease(ctx, env, remote.directory, "release", base, "")
+	if !errors.Is(err, ErrPublishUncertain) {
+		t.Fatalf("existing identical tip reported as created: %v", err)
+	}
 	err = local.pushWithLease(ctx, env, remote.directory, "release", tip, "")
 	if !errors.Is(err, ErrPublishUncertain) {
 		t.Fatalf("expected rejected create-only push, got %v", err)

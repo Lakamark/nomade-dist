@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
 // publishInitialization confirms the exact snapshot inspected by the CLI.
 // Revalidate local inputs after the prompt, even with automatic consent.
-func (cmd *packageCommand) publishInitialization(ctx context.Context) int {
+func (cmd *packageCommand) publishInitialization(ctx context.Context, in io.Reader) int {
 	p := cmd.snapshot
 	if !cmd.options.yes {
 		label := remoteLabel(p.Remote)
@@ -23,7 +23,7 @@ func (cmd *packageCommand) publishInitialization(ctx context.Context) int {
 			printable(p.Branch), printable(label), printable(p.Name), p.Commit); err != nil {
 			return exitFailure
 		}
-		if err := readConsent(ctx, os.Stdin); err != nil {
+		if err := readConsent(ctx, in); err != nil {
 			if code, handled := reportContextError(err, cmd.stderr); handled {
 				return code
 			}
