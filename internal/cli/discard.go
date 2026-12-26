@@ -106,7 +106,7 @@ func (ui display) writeDiscardResult(
 			"discarded_commit": commit,
 		}
 
-		return writeJSON(stdout, result, opts.pretty)
+		return ui.renderJSON(stdout, result, opts)
 	}
 
 	if ui.rich {

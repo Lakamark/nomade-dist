@@ -131,7 +131,7 @@ func (ui display) writeInventory(
 	rows []item,
 ) error {
 	if opts.json {
-		return writeJSON(out, rows, opts.pretty)
+		return ui.renderJSON(out, rows, opts)
 	}
 
 	if ui.rich && !opts.all {

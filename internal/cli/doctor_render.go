@@ -15,7 +15,7 @@ func (ui display) writeDoctorResults(
 	opts options,
 ) error {
 	if opts.json {
-		return writeJSON(out, checks, opts.pretty)
+		return ui.renderJSON(out, checks, opts)
 	}
 
 	if ui.rich {
