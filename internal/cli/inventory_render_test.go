@@ -3,9 +3,6 @@ package cli
 import (
 	"strings"
 	"testing"
-
-	"charm.land/lipgloss/v2"
-	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 // TestRichInventoryDisplaysBrandedTitleWithoutColor verifies
@@ -35,43 +32,6 @@ func TestRichInventoryDisplaysBrandedTitleWithoutColor(t *testing.T) {
 
 	if strings.Contains(output, "\x1b") {
 		t.Errorf("unexpected ANSI escape sequence in %q", output)
-	}
-}
-
-// TestRichInventoryDisplaysUppercaseHeaders verifies that
-// interactive inventory tables use uppercase column headings.
-func TestRichInventoryDisplaysUppercaseHeaders(t *testing.T) {
-	t.Parallel()
-
-	ui := display{rich: true}
-
-	rows := []item{
-		{
-			Package: "core",
-			Source:  "packages/core",
-			Branch:  "main",
-			State:   "no",
-		},
-	}
-
-	var out strings.Builder
-
-	if err := ui.writeInventory(&out, options{}, rows); err != nil {
-		t.Fatalf("write inventory: %v", err)
-	}
-
-	headers := []string{
-		"PACKAGE",
-		"SOURCE",
-		"BRANCH",
-		"PREPARED",
-	}
-
-	for _, header := range headers {
-		if !strings.Contains(out.String(), header) {
-			t.Errorf("missing inventory header %q in %q",
-				header, out.String())
-		}
 	}
 }
 
@@ -112,120 +72,6 @@ func TestRichInventoryAlignsTableWithHeading(t *testing.T) {
 			t.Errorf(
 				"expected aligned prefix %q in %q",
 				prefix,
-				output,
-			)
-		}
-	}
-}
-
-// TestRichInventoryDisplaysRoundedBorders verifies that
-// interactive inventory tables use rounded outer corners.
-func TestRichInventoryDisplaysRoundedBorders(t *testing.T) {
-	t.Parallel()
-
-	ui := display{rich: true}
-
-	rows := []item{
-		{
-			Package: "core",
-			Source:  "packages/core",
-			Branch:  "main",
-			State:   "no",
-		},
-	}
-
-	var out strings.Builder
-
-	if err := ui.writeInventory(&out, options{}, rows); err != nil {
-		t.Fatalf("write inventory: %v", err)
-	}
-
-	output := out.String()
-
-	corners := []string{"╭", "╮", "╰", "╯"}
-
-	for _, corner := range corners {
-		if !strings.Contains(output, corner) {
-			t.Errorf(
-				"missing rounded border corner %q in %q",
-				corner,
-				output,
-			)
-		}
-	}
-}
-
-// TestRichInventoryUsesBorderColor verifies that the inventory
-// table uses the shared palette for its rounded borders.
-func TestRichInventoryUsesBorderColor(t *testing.T) {
-	t.Parallel()
-
-	ui := display{
-		rich:  true,
-		color: true,
-	}
-
-	var out strings.Builder
-
-	if err := ui.writeInventory(&out, options{}, nil); err != nil {
-		t.Fatalf("write inventory: %v", err)
-	}
-
-	output := out.String()
-
-	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(terminalui.BorderColor))
-
-	corners := []string{"╭", "╮", "╰", "╯"}
-
-	for _, corner := range corners {
-		expected := style.Render(corner)
-
-		if !strings.Contains(output, expected) {
-			t.Errorf(
-				"expected colored border corner %q in %q",
-				expected,
-				output,
-			)
-		}
-	}
-}
-
-// TestRichInventoryUsesHeadingColor verifies that inventory
-// column headings use the shared heading color.
-func TestRichInventoryUsesHeadingColor(t *testing.T) {
-	t.Parallel()
-
-	ui := display{
-		rich:  true,
-		color: true,
-	}
-
-	var out strings.Builder
-
-	if err := ui.writeInventory(&out, options{}, nil); err != nil {
-		t.Fatalf("write inventory: %v", err)
-	}
-
-	output := out.String()
-
-	style := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(terminalui.HeadingColor))
-
-	headers := []string{
-		"PACKAGE",
-		"SOURCE",
-		"BRANCH",
-		"PREPARED",
-	}
-
-	for _, header := range headers {
-		expected := style.Render(header)
-
-		if !strings.Contains(output, expected) {
-			t.Errorf(
-				"expected colored inventory header %q in %q",
-				expected,
 				output,
 			)
 		}

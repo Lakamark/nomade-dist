@@ -1,0 +1,88 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"charm.land/lipgloss/v2"
+)
+
+// TestInventoryTableDisplaysUppercaseHeaders verifies that
+// inventory column headings use uppercase labels.
+func TestInventoryTableDisplaysUppercaseHeaders(t *testing.T) {
+	t.Parallel()
+
+	output := RenderInventoryTable(nil, false)
+
+	headers := []string{
+		"PACKAGE",
+		"SOURCE",
+		"BRANCH",
+		"PREPARED",
+	}
+
+	for _, header := range headers {
+		if !strings.Contains(output, header) {
+			t.Errorf("missing inventory header %q", header)
+		}
+	}
+}
+
+// TestInventoryTableDisplaysRoundedBorders verifies that
+// inventory tables use rounded outer corners.
+func TestInventoryTableDisplaysRoundedBorders(t *testing.T) {
+	t.Parallel()
+
+	output := RenderInventoryTable(nil, false)
+
+	corners := []string{"╭", "╮", "╰", "╯"}
+
+	for _, corner := range corners {
+		if !strings.Contains(output, corner) {
+			t.Errorf("missing rounded border corner %q", corner)
+		}
+	}
+}
+
+// TestInventoryTableUsesBorderColor verifies that table
+// borders use the shared border color.
+func TestInventoryTableUsesBorderColor(t *testing.T) {
+	t.Parallel()
+
+	output := RenderInventoryTable(nil, true)
+
+	style := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(BorderColor))
+
+	corners := []string{"╭", "╮", "╰", "╯"}
+
+	for _, corner := range corners {
+		if !strings.Contains(output, style.Render(corner)) {
+			t.Errorf("missing border color on corner %q", corner)
+		}
+	}
+}
+
+// TestInventoryTableUsesHeadingColor verifies that column
+// headings use the shared heading color.
+func TestInventoryTableUsesHeadingColor(t *testing.T) {
+	t.Parallel()
+
+	output := RenderInventoryTable(nil, true)
+
+	style := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(HeadingColor))
+
+	headers := []string{
+		"PACKAGE",
+		"SOURCE",
+		"BRANCH",
+		"PREPARED",
+	}
+
+	for _, header := range headers {
+		if !strings.Contains(output, style.Render(header)) {
+			t.Errorf("missing heading color on column %q", header)
+		}
+	}
+}
