@@ -9,27 +9,16 @@ import (
 )
 
 // renderRichInventory writes the interactive package inventory
-// using a borderless table with consistent column spacing.
+// using rounded borders and consistent cell spacing.
 func (ui display) renderRichInventory(
 	out io.Writer,
 	rows []item,
 ) error {
 	inventory := table.New().
 		Headers("PACKAGE", "SOURCE", "BRANCH", "PREPARED").
-		BorderTop(false).
-		BorderBottom(false).
-		BorderLeft(false).
-		BorderRight(false).
-		BorderHeader(false).
-		BorderColumn(false).
-		StyleFunc(func(_, column int) lipgloss.Style {
-			style := lipgloss.NewStyle()
-
-			if column > 0 {
-				style = style.PaddingLeft(2)
-			}
-
-			return style
+		Border(lipgloss.RoundedBorder()).
+		StyleFunc(func(_, _ int) lipgloss.Style {
+			return lipgloss.NewStyle().Padding(0, 1)
 		})
 
 	for _, row := range rows {
@@ -41,10 +30,15 @@ func (ui display) renderRichInventory(
 		)
 	}
 
+	content := lipgloss.NewStyle().
+		MarginLeft(2).
+		Render(inventory.String())
+
 	_, err := fmt.Fprintf(
 		out,
-		"\n  Package inventory\n\n%s\n",
-		inventory.String(),
+		"\n  %s\n\n%s\n",
+		ui.renderHeading("Package inventory"),
+		content,
 	)
 
 	return err
