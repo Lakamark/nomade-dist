@@ -3,6 +3,29 @@ package ui
 import (
 	"encoding/json"
 	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+// JSON styles are initialized once and reused across highlighting
+// operations to avoid rebuilding terminal styles for every token.
+//
+// These styles must remain immutable after initialization.
+var (
+	jsonKeyStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(HeadingColor))
+
+	jsonStringStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(SuccessColor))
+
+	jsonNumberStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(BrandColor))
+
+	jsonErrorStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(ErrorColor))
+
+	jsonMutedStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(MutedColor))
 )
 
 // ColorizeJSON applies syntax highlighting to encoded JSON
@@ -22,30 +45,30 @@ func ColorizeJSON(data []byte) string {
 
 	for i := 0; i < len(data); {
 		start := i
-		foreground := MutedColor
+		style := &jsonMutedStyle
 
 		switch data[i] {
 		case '"':
 			i = jsonStringEnd(data, i)
 
-			foreground = SuccessColor
+			style = &jsonStringStyle
 
 			if isJSONKey(data, i) {
-				foreground = HeadingColor
+				style = &jsonKeyStyle
 			}
 
 		case '-', '0', '1', '2', '3', '4',
 			'5', '6', '7', '8', '9':
 			i = jsonNumberEnd(data, i)
-			foreground = BrandColor
+			style = &jsonNumberStyle
 
 		case 't':
 			i += len("true")
-			foreground = SuccessColor
+			style = &jsonStringStyle
 
 		case 'f':
 			i += len("false")
-			foreground = ErrorColor
+			style = &jsonErrorStyle
 
 		case 'n':
 			i += len("null")
@@ -61,7 +84,7 @@ func ColorizeJSON(data []byte) string {
 		}
 
 		output.WriteString(
-			colorize(string(data[start:i]), foreground, true),
+			style.Render(string(data[start:i])),
 		)
 	}
 
