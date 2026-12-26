@@ -174,3 +174,198 @@ func TestRenderInventorySummary(t *testing.T) {
 		})
 	}
 }
+
+// TestRenderDistributionStatusTable verifies that the
+// distribution table preserves its column headers, package
+// information and diagnostic details.
+func TestRenderDistributionStatusTable(t *testing.T) {
+	t.Parallel()
+
+	rows := [][]string{
+		{"core", "main", "✓ up to date", ""},
+		{"toolkit", "develop", "✗ failed", "inspection failed"},
+	}
+
+	output := RenderDistributionStatusTable(rows, false)
+
+	expected := []string{
+		"PACKAGE",
+		"BRANCH",
+		"STATUS",
+		"DETAILS",
+		"core",
+		"main",
+		"✓ up to date",
+		"toolkit",
+		"develop",
+		"✗ failed",
+		"inspection failed",
+	}
+
+	for _, fragment := range expected {
+		if !strings.Contains(output, fragment) {
+			t.Errorf("missing table content %q in:\n%s", fragment, output)
+		}
+	}
+
+	if strings.Contains(output, "\x1b[") {
+		t.Error("unexpected ANSI escape sequence")
+	}
+}
+
+// TestRenderDistributionStatusTableUsesHeadingColor verifies
+// that distribution headers use the shared heading palette.
+func TestRenderDistributionStatusTableUsesHeadingColor(t *testing.T) {
+	t.Parallel()
+
+	rows := [][]string{
+		{"core", "main", "✓ up to date", ""},
+	}
+
+	output := RenderDistributionStatusTable(rows, true)
+
+	headers := []string{
+		"PACKAGE",
+		"BRANCH",
+		"STATUS",
+		"DETAILS",
+	}
+
+	for _, header := range headers {
+		expected := lipgloss.NewStyle().
+			Foreground(lipgloss.Color(HeadingColor)).
+			Render(header)
+
+		if !strings.Contains(output, expected) {
+			t.Errorf("missing heading color on column %q", header)
+		}
+	}
+}
+
+// TestInventoryStatusIndicator verifies the conversion of
+// inventory status strings into semantic terminal indicators.
+//
+// Unrecognized values must use the unknown status fallback.
+func TestInventoryStatusIndicator(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		status     string
+		want       string
+		foreground string
+	}{
+		{
+			name:       "up to date",
+			status:     "up to date",
+			want:       "✓ up to date",
+			foreground: SuccessColor,
+		},
+		{
+			name:       "update available",
+			status:     "update available",
+			want:       "↑ update available",
+			foreground: HeadingColor,
+		},
+		{
+			name:       "distribution ahead",
+			status:     "distribution ahead",
+			want:       "↓ distribution ahead",
+			foreground: WarningColor,
+		},
+		{
+			name:       "diverged histories",
+			status:     "diverged histories",
+			want:       "↔ diverged histories",
+			foreground: WarningColor,
+		},
+		{
+			name:       "unrelated histories",
+			status:     "unrelated histories",
+			want:       "! unrelated histories",
+			foreground: ErrorColor,
+		},
+		{
+			name:       "inspection failure",
+			status:     "failed",
+			want:       "✗ failed",
+			foreground: ErrorColor,
+		},
+		{
+			name:       "unknown status",
+			status:     "unknown",
+			want:       "? unknown",
+			foreground: MutedColor,
+		},
+		{
+			name:       "empty status",
+			status:     "",
+			want:       "? unknown",
+			foreground: MutedColor,
+		},
+		{
+			name:       "unsupported status",
+			status:     "unexpected status",
+			want:       "? unknown",
+			foreground: MutedColor,
+		},
+		{
+			name:       "unexpected terminal control sequence",
+			status:     "\x1b[31minvalid",
+			want:       "? unknown",
+			foreground: MutedColor,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			plain := InventoryStatusIndicator(tt.status, false)
+
+			if plain != tt.want {
+				t.Errorf(
+					"expected plain indicator %q, got %q",
+					tt.want,
+					plain,
+				)
+			}
+
+			expected := lipgloss.NewStyle().
+				Foreground(lipgloss.Color(tt.foreground)).
+				Render(tt.want)
+
+			colored := InventoryStatusIndicator(tt.status, true)
+
+			if colored != expected {
+				t.Errorf(
+					"expected colored indicator %q, got %q",
+					expected,
+					colored,
+				)
+			}
+		})
+	}
+}
+
+// TestPreparationIndicatorPreservesUnknownState verifies that
+// an unrecognized preparation state is returned unchanged
+// without introducing additional terminal styling.
+func TestPreparationIndicatorPreservesUnknownState(t *testing.T) {
+	t.Parallel()
+
+	const state = "unexpected"
+
+	for _, color := range []bool{false, true} {
+		got := PreparationIndicator(state, color)
+
+		if got != state {
+			t.Errorf(
+				"color=%t: expected %q, got %q",
+				color,
+				state,
+				got,
+			)
+		}
+	}
+}

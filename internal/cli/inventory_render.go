@@ -34,6 +34,45 @@ func (ui display) renderRichInventory(
 	return err
 }
 
+// renderRichDistributionStatus prepares and renders interactive
+// inspection results for all configured packages.
+//
+// Successful and failed inspections are displayed together so
+// that partial failures do not hide available package results.
+func (ui display) renderRichDistributionStatus(
+	out io.Writer,
+	rows []item,
+) error {
+	cells := make([][]string, len(rows))
+
+	for i, row := range rows {
+		cells[i] = []string{
+			printable(row.Package),
+			printable(row.Branch),
+			terminalui.InventoryStatusIndicator(
+				row.Status,
+				ui.color,
+			),
+			printable(row.Error),
+		}
+	}
+
+	_, err := fmt.Fprintf(
+		out,
+		"\n  %s\n\n%s\n",
+		terminalui.RenderHeading(
+			"Distribution status",
+			ui.color,
+		),
+		terminalui.RenderDistributionStatusTable(
+			cells,
+			ui.color,
+		),
+	)
+
+	return err
+}
+
 // preparationIndicator returns a human-readable preparation
 // state with a distinct symbol for interactive terminal output.
 func (ui display) preparationIndicator(state string) string {

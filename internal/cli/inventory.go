@@ -74,7 +74,9 @@ func (ui display) inventory(
 		err = listPreparations(ctx, repo, rows)
 	}
 
-	if opts.all {
+	// Keep successful inspection progress transient unless
+	// detailed diagnostics were explicitly requested.
+	if opts.all && opts.verbose {
 		finish("Inventory complete", err)
 	} else {
 		finish("", err)
@@ -89,38 +91,79 @@ func (ui display) inventory(
 		return exitFailure
 	}
 
-	// Keep successful rows when another package fails.
-	code := exitSuccess
+	// Interactive status tables already include inspection
+	// diagnostics in the details column.
+	//
+	// Preserve separate diagnostics for machine-readable output,
+	// plain text and explicitly requested verbose output.
+	tableIncludesDiagnostics := ui.rich &&
+		opts.all &&
+		!opts.json &&
+		!opts.plain &&
+		!opts.verbose
+
+	// Count inspection failures while preserving successful rows
+	// and the diagnostics required by the selected output format.
+	failed := 0
+
 	for _, row := range rows {
-		if row.Error != "" {
-			writeDiagnosticf(diag, "%s: %s\n", row.Package, row.Error)
-			code = exitFailure
+		if row.Error == "" {
+			continue
+		}
+
+		failed++
+
+		if !tableIncludesDiagnostics {
+			writeDiagnosticf(
+				diag,
+				"%s: %s\n",
+				row.Package,
+				row.Error,
+			)
 		}
 	}
 
 	if err := ui.writeInventory(out, opts, rows); err != nil {
 		writeDiagnostic(diag, "unable to write inventory")
+
 		return exitFailure
 	}
 
-	if ui.rich && !opts.all && !opts.json {
-		summary := terminalui.RenderInventorySummary(
-			packageCount(len(rows)),
-			time.Since(start),
-			ui.color,
-		)
+	elapsed := time.Since(start)
+
+	if ui.rich && !opts.json {
+		var summary string
+
+		if opts.all {
+			summary = terminalui.RenderDistributionStatusSummary(
+				len(rows),
+				failed,
+				elapsed,
+				ui.color,
+			)
+		} else {
+			summary = terminalui.RenderInventorySummary(
+				packageCount(len(rows)),
+				elapsed,
+				ui.color,
+			)
+		}
 
 		writeDiagnosticf(diag, "\n  %s\n", summary)
-	} else if opts.verbose || ui.rich {
+	} else if opts.verbose {
 		writeDiagnosticf(
 			diag,
 			"%s in %.2fs\n",
 			packageCount(len(rows)),
-			time.Since(start).Seconds(),
+			elapsed.Seconds(),
 		)
 	}
 
-	return code
+	if failed > 0 {
+		return exitFailure
+	}
+
+	return exitSuccess
 }
 
 // writeInventory renders the package inventory according to
@@ -134,7 +177,11 @@ func (ui display) writeInventory(
 		return ui.renderJSON(out, rows, opts)
 	}
 
-	if ui.rich && !opts.all {
+	if ui.rich {
+		if opts.all {
+			return ui.renderRichDistributionStatus(out, rows)
+		}
+
 		return ui.renderRichInventory(out, rows)
 	}
 
