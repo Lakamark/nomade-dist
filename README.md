@@ -15,6 +15,7 @@ NomadRelay, PHP or a package manager.
 > alone does not establish authorization.
 >
 > Read the [repository safety notice](DISCLAIMER.md) and the [MIT License](LICENSE).
+> For suspected vulnerabilities, follow the [security policy](https://github.com/Lakamark/nomade-dist/security/policy).
 
 ## Development approach
 
