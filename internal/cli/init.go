@@ -61,11 +61,15 @@ func (cmd *packageCommand) previewInitialization(
 }
 
 // renderInitializationPreview describes the proposed initial
-// distribution without performing a remote write.
+// distribution using the selected output format.
+//
+// JSON output takes precedence over interactive presentation.
+// Redirected and plain output retain the compact text format.
 func (cmd *packageCommand) renderInitializationPreview() int {
 	var err error
 
-	if cmd.options.json {
+	switch {
+	case cmd.options.json:
 		result := cmd.result
 		result.Status = cmd.status.String()
 		result.DryRun = true
@@ -75,7 +79,11 @@ func (cmd *packageCommand) renderInitializationPreview() int {
 			result,
 			cmd.options,
 		)
-	} else {
+
+	case cmd.ui.rich:
+		err = cmd.renderRichInitializationPreview()
+
+	default:
 		_, err = fmt.Fprintf(
 			cmd.stdout,
 			"Dry run (no push): would initialize %s on %s at %.7s\n",
