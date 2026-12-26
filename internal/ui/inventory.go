@@ -56,6 +56,7 @@ func InventoryStatusIndicator(
 
 	statuses := [...]distribution.Status{
 		distribution.UpToDate,
+		distribution.NotInitialized,
 		distribution.UpdateAvailable,
 		distribution.DistributionAhead,
 		distribution.Diverged,

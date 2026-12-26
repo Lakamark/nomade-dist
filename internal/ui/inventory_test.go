@@ -315,6 +315,12 @@ func TestInventoryStatusIndicator(t *testing.T) {
 			want:       "? unknown",
 			foreground: MutedColor,
 		},
+		{
+			name:       "not initialized",
+			status:     "not initialized",
+			want:       "○ not initialized",
+			foreground: WarningColor,
+		},
 	}
 
 	for _, tt := range tests {
