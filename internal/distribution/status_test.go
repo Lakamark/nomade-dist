@@ -14,6 +14,7 @@ func TestStatusString(t *testing.T) {
 		{DistributionAhead, "distribution ahead"},
 		{Diverged, "diverged histories"},
 		{Unrelated, "unrelated histories"},
+		{NotInitialized, "not initialized"},
 	}
 
 	for _, tt := range tests {

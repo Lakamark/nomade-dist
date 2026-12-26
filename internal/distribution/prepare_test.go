@@ -13,3 +13,17 @@ func TestShouldPrepare(t *testing.T) {
 		}
 	}
 }
+
+func TestShouldPrepareRejectsNotInitializedDistribution(t *testing.T) {
+	t.Parallel()
+
+	prepare, err := NotInitialized.ShouldPrepare()
+
+	if err == nil {
+		t.Fatal("expected an error for an uninitialized distribution")
+	}
+
+	if prepare {
+		t.Fatal("an uninitialized distribution must not allow preparation")
+	}
+}

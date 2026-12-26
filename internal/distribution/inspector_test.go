@@ -10,6 +10,7 @@ type stubRepository struct {
 	shallow       bool
 	shallowErr    error
 	resolveCommit func(context.Context, string) (string, error)
+	isRemoteEmpty func(context.Context, string) (bool, error)
 	fetchBranch   func(context.Context, string, string) (string, error)
 	mergeBase     func(context.Context, string, string) (string, bool, error)
 	resolveTree   func(context.Context, string) (string, error)
@@ -34,6 +35,17 @@ func (r *stubRepository) FetchBranch(
 	branch string,
 ) (string, error) {
 	return r.fetchBranch(ctx, remote, branch)
+}
+
+func (r *stubRepository) IsRemoteEmpty(
+	ctx context.Context,
+	remote string,
+) (bool, error) {
+	if r.isRemoteEmpty == nil {
+		panic("unexpected call to IsRemoteEmpty")
+	}
+
+	return r.isRemoteEmpty(ctx, remote)
 }
 
 func (r *stubRepository) MergeBase(

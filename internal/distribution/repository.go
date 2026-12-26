@@ -18,6 +18,13 @@ type Repository interface {
 		branch string,
 	) (string, error)
 
+	// IsRemoteEmpty reports whether an accessible remote
+	// repository advertises no references.
+	IsRemoteEmpty(
+		ctx context.Context,
+		remote string,
+	) (bool, error)
+
 	MergeBase(
 		ctx context.Context,
 		left string,
