@@ -122,3 +122,54 @@ func TestPreparationIndicatorUsesStateColor(t *testing.T) {
 		})
 	}
 }
+
+// TestRenderInventorySummary verifies that inventory summaries
+// preserve their formatting with and without terminal colors.
+func TestRenderInventorySummary(t *testing.T) {
+	t.Parallel()
+
+	success := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(SuccessColor)).
+		Render("✓")
+
+	duration := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(MutedColor)).
+		Render("0.05s")
+
+	tests := []struct {
+		name     string
+		color    bool
+		expected string
+	}{
+		{
+			name:     "without color",
+			color:    false,
+			expected: "✓ 2 packages found in 0.05s",
+		},
+		{
+			name:     "with color",
+			color:    true,
+			expected: success + " 2 packages found in " + duration,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			actual := RenderInventorySummary(
+				"2 packages",
+				0.05,
+				tt.color,
+			)
+
+			if actual != tt.expected {
+				t.Errorf(
+					"expected summary %q, got %q",
+					tt.expected,
+					actual,
+				)
+			}
+		})
+	}
+}

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 )
@@ -64,4 +66,27 @@ func PreparationIndicator(state string, color bool) string {
 	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color(foreground)).
 		Render(label)
+}
+
+// RenderInventorySummary formats the inventory completion
+// message with an optional success color and muted duration.
+func RenderInventorySummary(
+	count string,
+	elapsed float64,
+	color bool,
+) string {
+	success := "✓"
+	duration := fmt.Sprintf("%.2fs", elapsed)
+
+	if color {
+		success = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(SuccessColor)).
+			Render(success)
+
+		duration = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(MutedColor)).
+			Render(duration)
+	}
+
+	return fmt.Sprintf("%s %s found in %s", success, count, duration)
 }

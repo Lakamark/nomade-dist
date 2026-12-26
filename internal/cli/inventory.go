@@ -14,6 +14,7 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/config"
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 	"github.com/Lakamark/nomade-dist/internal/git"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 type item struct {
@@ -104,12 +105,13 @@ func (ui display) inventory(
 	}
 
 	if ui.rich && !opts.all && !opts.json {
-		writeDiagnosticf(
-			diag,
-			"\n  ✓ %s found in %.2fs\n",
+		summary := terminalui.RenderInventorySummary(
 			packageCount(len(rows)),
 			time.Since(start).Seconds(),
+			ui.color,
 		)
+
+		writeDiagnosticf(diag, "\n  %s\n", summary)
 	} else if opts.verbose || ui.rich {
 		writeDiagnosticf(
 			diag,
