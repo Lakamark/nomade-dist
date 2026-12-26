@@ -7,14 +7,9 @@ import (
 	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
-// previewInitialization validates and previews the first
-// distribution of a package into an empty remote repository.
-//
-// The operation never creates remote references, pushes commits
-// or modifies existing package preparations.
-func (cmd *packageCommand) previewInitialization(
-	ctx context.Context,
-) int {
+// initializePackage shares destination and source checks between previews
+// and publication. Only a confirmed publication can create a branch.
+func (cmd *packageCommand) initializePackage(ctx context.Context) int {
 	if code, handled := reportContextError(ctx.Err(), cmd.stderr); handled {
 		return code
 	}
@@ -57,7 +52,11 @@ func (cmd *packageCommand) previewInitialization(
 		return code
 	}
 
-	return cmd.renderInitializationPreview()
+	if cmd.options.dryRun {
+		return cmd.renderInitializationPreview()
+	}
+
+	return cmd.publishInitialization(ctx)
 }
 
 // renderInitializationPreview describes the proposed initial

@@ -20,7 +20,7 @@ const helpMessage = usageMessage + `
 
   list                     List packages and local preparations
   status <package> | --all Inspect one package or all packages
-  init <package> --dry-run Preview the first package distribution
+  init <package>           Create the first branch, or preview with --dry-run
   prepare <package>        Pin an eligible update locally
   publish <package>        Confirm and push, or use --dry-run to simulate
   review <package>         Create a branch for a pull request, or use --dry-run
@@ -33,7 +33,7 @@ Use <command> --help for options.`
 var commandSyntax = map[string]string{
 	"list":    "list",
 	"status":  "status (<package> | --all)",
-	"init":    "init <package> --dry-run",
+	"init":    "init <package> [--dry-run | --yes]",
 	"prepare": "prepare <package>",
 	"publish": "publish <package> [--dry-run | --yes]",
 	"review":  "review <package> [--dry-run | --yes]",
@@ -137,12 +137,11 @@ func run(
 	ui := detectDisplay(stdout, stderr, opts)
 
 	switch {
-	case command == "init":
-		if !opts.dryRun {
-			writeDiagnostic(stderr, "Initialization currently requires --dry-run.")
-			return exitInvalidUsage
-		}
+	case (command == "init" || opts.publish || opts.review) && !opts.dryRun && !opts.yes && !canPrompt(stderr):
+		writeDiagnostic(stderr, command+" requires an interactive terminal or --yes")
+		return exitInvalidUsage
 
+	case command == "init":
 		cmd := newPackageCommand(
 			ui,
 			directory,
@@ -152,7 +151,8 @@ func run(
 			opts,
 		)
 
-		return cmd.previewInitialization(ctx)
+		return cmd.initializePackage(ctx)
+
 	case command == "discard":
 		return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
 
@@ -161,10 +161,6 @@ func run(
 
 	case command == "list" || opts.all:
 		return ui.inventory(ctx, directory, stdout, stderr, opts)
-
-	case (opts.publish || opts.review) && !opts.dryRun && !opts.yes && !canPrompt(stderr):
-		writeDiagnostic(stderr, command+" requires an interactive terminal or --yes")
-		return exitInvalidUsage
 
 	default:
 		return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
@@ -203,7 +199,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 			flags.all = true
 
 		case "--yes":
-			if command != "publish" && command != "review" {
+			if command != "publish" && command != "review" && command != "init" {
 				return "", flags, &argumentError{
 					kind:   unsupportedOption,
 					option: arg,

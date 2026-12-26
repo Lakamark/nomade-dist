@@ -125,7 +125,7 @@ func TestInitPreviewRejectsCanceledContext(t *testing.T) {
 		options{dryRun: true},
 	)
 
-	code := cmd.previewInitialization(ctx)
+	code := cmd.initializePackage(ctx)
 
 	if code != exitInterrupted {
 		t.Errorf(
