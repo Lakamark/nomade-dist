@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -80,5 +81,44 @@ func TestInventoryRejectsInvalidFlags(t *testing.T) {
 		if code, _, _ := runCLI(t.TempDir(), args...); code != 2 {
 			t.Fatalf("expected usage error for %q", args)
 		}
+	}
+}
+
+// TestRichInventoryDisplaysTitle verifies that interactive
+// package listings include a descriptive inventory heading.
+func TestRichInventoryDisplaysTitle(t *testing.T) {
+	t.Parallel()
+
+	f := newStatusFixture(t)
+
+	writeConfigurationFile(t, f.directory, `{
+		"packages": {
+			"core": {
+				"prefix": "packages/core",
+				"remote": "../distribution.git",
+				"branch": "main"
+			}
+		}
+	}`)
+
+	var out strings.Builder
+	var diag strings.Builder
+
+	ui := display{rich: true}
+
+	code := ui.inventory(
+		context.Background(),
+		f.directory,
+		&out,
+		&diag,
+		options{},
+	)
+
+	if code != exitSuccess {
+		t.Fatalf("inventory failed: %s", diag.String())
+	}
+
+	if !strings.Contains(out.String(), "Package inventory") {
+		t.Fatalf("missing inventory heading: %q", out.String())
 	}
 }

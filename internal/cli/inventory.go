@@ -93,7 +93,7 @@ func (ui display) inventory(
 		}
 	}
 
-	if err := writeInventory(out, opts, rows); err != nil {
+	if err := ui.writeInventory(out, opts, rows); err != nil {
 		writeDiagnostic(diag, "unable to write inventory")
 		return exitFailure
 	}
@@ -110,9 +110,19 @@ func (ui display) inventory(
 	return code
 }
 
-func writeInventory(out io.Writer, opts options, rows []item) error {
+func (ui display) writeInventory(
+	out io.Writer,
+	opts options,
+	rows []item,
+) error {
 	if opts.json {
 		return json.NewEncoder(out).Encode(rows)
+	}
+
+	if ui.rich && !opts.all {
+		if _, err := fmt.Fprint(out, "\n  Package inventory\n\n"); err != nil {
+			return err
+		}
 	}
 
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
