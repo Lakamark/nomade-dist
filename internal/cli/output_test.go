@@ -229,7 +229,7 @@ func TestInteractiveStatusWorkflow(t *testing.T) {
 		"core  ✓ up to date",
 		"↑ 0 ahead",
 		"↓ 0 behind",
-		"Completed in",
+		"✓ Status checked in",
 	}
 
 	for _, want := range expectedOutput {

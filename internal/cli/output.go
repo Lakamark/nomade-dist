@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/Lakamark/nomade-dist/internal/distribution"
+	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
 // display describes the presentation capabilities of the terminal.
@@ -125,30 +126,10 @@ func (d display) paint(text, color string) string {
 	return "\033[" + color + "m" + text + "\033[0m"
 }
 
-// label returns the symbol and color associated with a
-// distribution status.
+// label renders the standard distribution status using
+// the shared terminal presentation component.
 func (d display) label(status distribution.Status) string {
-	symbol := "?"
-	color := "37"
-
-	switch status {
-	case distribution.UpToDate:
-		symbol, color = "✓", "32"
-
-	case distribution.UpdateAvailable:
-		symbol, color = "↑", "94"
-
-	case distribution.DistributionAhead:
-		symbol, color = "↓", "33"
-
-	case distribution.Diverged:
-		symbol, color = "↔", "38;5;208"
-
-	case distribution.Unrelated:
-		symbol, color = "!", "31"
-	}
-
-	return d.paint(symbol+" "+status.String(), color)
+	return terminalui.RenderStatusLabel(status, false, d.color)
 }
 
 // resultLabel selects the label for a completed package operation.

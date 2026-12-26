@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 )
 
 func TestRenderStatusCounters(t *testing.T) {
@@ -154,6 +155,110 @@ func TestRenderStatusSummary(t *testing.T) {
 					got,
 				)
 			}
+		})
+	}
+}
+
+// TestRenderStatusLabel verifies status symbols, labels and
+// semantic colors with and without terminal styling.
+func TestRenderStatusLabel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		status      distribution.Status
+		contentOnly bool
+		label       string
+		foreground  string
+	}{
+		{
+			name:       "up to date",
+			status:     distribution.UpToDate,
+			label:      "✓ up to date",
+			foreground: SuccessColor,
+		},
+		{
+			name:        "content up to date",
+			status:      distribution.UpToDate,
+			contentOnly: true,
+			label:       "✓ content up to date",
+			foreground:  SuccessColor,
+		},
+		{
+			name:       "update available",
+			status:     distribution.UpdateAvailable,
+			label:      "↑ update available",
+			foreground: HeadingColor,
+		},
+		{
+			name:       "distribution ahead",
+			status:     distribution.DistributionAhead,
+			label:      "↓ distribution ahead",
+			foreground: WarningColor,
+		},
+		{
+			name:       "diverged histories",
+			status:     distribution.Diverged,
+			label:      "↔ diverged histories",
+			foreground: WarningColor,
+		},
+		{
+			name:       "unrelated histories",
+			status:     distribution.Unrelated,
+			label:      "! unrelated histories",
+			foreground: ErrorColor,
+		},
+		{
+			name:       "unknown",
+			status:     distribution.Unknown,
+			label:      "? unknown",
+			foreground: MutedColor,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			t.Run("without color", func(t *testing.T) {
+				t.Parallel()
+
+				got := RenderStatusLabel(
+					tt.status,
+					tt.contentOnly,
+					false,
+				)
+
+				if got != tt.label {
+					t.Errorf(
+						"expected plain status label %q, got %q",
+						tt.label,
+						got,
+					)
+				}
+			})
+
+			t.Run("with color", func(t *testing.T) {
+				t.Parallel()
+
+				want := lipgloss.NewStyle().
+					Foreground(lipgloss.Color(tt.foreground)).
+					Render(tt.label)
+
+				got := RenderStatusLabel(
+					tt.status,
+					tt.contentOnly,
+					true,
+				)
+
+				if got != want {
+					t.Errorf(
+						"expected colored status label %q, got %q",
+						want,
+						got,
+					)
+				}
+			})
 		})
 	}
 }

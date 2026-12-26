@@ -19,7 +19,7 @@ func (d display) renderRichStatus(
 	elapsed time.Duration,
 ) error {
 	heading := terminalui.RenderHeading("Package status", d.color)
-	label := d.resultLabel(result, status)
+	label := d.statusLabel(result, status)
 
 	table := terminalui.RenderStatusTable(
 		statusProperties(result),
@@ -45,6 +45,24 @@ func (d display) renderRichStatus(
 	_, err := buf.WriteTo(w)
 
 	return err
+}
+
+// statusLabel distinguishes identical revisions from identical
+// package contents with different Git histories.
+func (d display) statusLabel(
+	result report,
+	status distribution.Status,
+) string {
+	contentOnly := status == distribution.UpToDate &&
+		result.Local != "" &&
+		result.Target != "" &&
+		result.Local != result.Target
+
+	return terminalui.RenderStatusLabel(
+		status,
+		contentOnly,
+		d.color,
+	)
 }
 
 // statusProperties builds the property rows displayed in the
