@@ -28,10 +28,29 @@ var (
 			Foreground(lipgloss.Color(MutedColor))
 )
 
+// Static JSON tokens are rendered once and reused throughout
+// syntax highlighting to avoid repeated terminal formatting
+// and temporary allocations for identical content.
+var (
+	jsonObjectOpen  = jsonMutedStyle.Render("{")
+	jsonObjectClose = jsonMutedStyle.Render("}")
+	jsonArrayOpen   = jsonMutedStyle.Render("[")
+	jsonArrayClose  = jsonMutedStyle.Render("]")
+	jsonColon       = jsonMutedStyle.Render(":")
+	jsonComma       = jsonMutedStyle.Render(",")
+
+	jsonTrue  = jsonStringStyle.Render("true")
+	jsonFalse = jsonErrorStyle.Render("false")
+	jsonNull  = jsonMutedStyle.Render("null")
+)
+
 // ColorizeJSON applies syntax highlighting to encoded JSON
 // while preserving its original content and whitespace.
 //
 // Invalid JSON is returned unchanged.
+//
+// Static tokens reuse pre-rendered terminal sequences.
+// Dynamic tokens preserve their original representation.
 //
 // The caller is responsible for determining whether ANSI
 // colors are supported by the output destination.
@@ -44,48 +63,71 @@ func ColorizeJSON(data []byte) string {
 	output.Grow(len(data))
 
 	for i := 0; i < len(data); {
-		start := i
-		style := &jsonMutedStyle
-
 		switch data[i] {
 		case '"':
-			i = jsonStringEnd(data, i)
+			end := jsonStringEnd(data, i)
+			style := &jsonStringStyle
 
-			style = &jsonStringStyle
-
-			if isJSONKey(data, i) {
+			if isJSONKey(data, end) {
 				style = &jsonKeyStyle
 			}
 
+			output.WriteString(
+				style.Render(string(data[i:end])),
+			)
+
+			i = end
+
 		case '-', '0', '1', '2', '3', '4',
 			'5', '6', '7', '8', '9':
-			i = jsonNumberEnd(data, i)
-			style = &jsonNumberStyle
+			end := jsonNumberEnd(data, i)
+
+			output.WriteString(
+				jsonNumberStyle.Render(string(data[i:end])),
+			)
+
+			i = end
 
 		case 't':
+			output.WriteString(jsonTrue)
 			i += len("true")
-			style = &jsonStringStyle
 
 		case 'f':
+			output.WriteString(jsonFalse)
 			i += len("false")
-			style = &jsonErrorStyle
 
 		case 'n':
+			output.WriteString(jsonNull)
 			i += len("null")
 
-		case '{', '}', '[', ']', ':', ',':
+		case '{':
+			output.WriteString(jsonObjectOpen)
+			i++
+
+		case '}':
+			output.WriteString(jsonObjectClose)
+			i++
+
+		case '[':
+			output.WriteString(jsonArrayOpen)
+			i++
+
+		case ']':
+			output.WriteString(jsonArrayClose)
+			i++
+
+		case ':':
+			output.WriteString(jsonColon)
+			i++
+
+		case ',':
+			output.WriteString(jsonComma)
 			i++
 
 		default:
 			output.WriteByte(data[i])
 			i++
-
-			continue
 		}
-
-		output.WriteString(
-			style.Render(string(data[start:i])),
-		)
 	}
 
 	return output.String()
