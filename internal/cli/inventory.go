@@ -73,7 +73,12 @@ func (ui display) inventory(
 	} else {
 		err = listPreparations(ctx, repo, rows)
 	}
-	finish("Inventory complete", err)
+
+	if opts.all {
+		finish("Inventory complete", err)
+	} else {
+		finish("", err)
+	}
 
 	if err != nil {
 		if code, handled := reportContextError(err, diag); handled {
@@ -98,7 +103,14 @@ func (ui display) inventory(
 		return exitFailure
 	}
 
-	if opts.verbose || ui.rich {
+	if ui.rich && !opts.all && !opts.json {
+		writeDiagnosticf(
+			diag,
+			"\n  ✓ %s found in %.2fs\n",
+			packageCount(len(rows)),
+			time.Since(start).Seconds(),
+		)
+	} else if opts.verbose || ui.rich {
 		writeDiagnosticf(
 			diag,
 			"%s in %.2fs\n",

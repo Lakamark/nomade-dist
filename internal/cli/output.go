@@ -384,6 +384,12 @@ func (d display) startStep(
 		// Wait for the animation to release the diagnostic stream.
 		<-done
 
+		// Clear the progress line when no completion message is requested.
+		if err == nil && completed == "" {
+			writeDiagnosticf(w, "\r%*s\r", len(title)+4, "")
+			return
+		}
+
 		icon := d.paint("✓", "32")
 
 		if err != nil {

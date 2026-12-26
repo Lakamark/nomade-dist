@@ -17,16 +17,29 @@ func (ui display) renderRichInventory(
 	inventory := table.New().
 		Headers("PACKAGE", "SOURCE", "BRANCH", "PREPARED").
 		Border(lipgloss.RoundedBorder()).
-		StyleFunc(func(_, _ int) lipgloss.Style {
-			return lipgloss.NewStyle().Padding(0, 1)
+		StyleFunc(func(row, _ int) lipgloss.Style {
+			style := lipgloss.NewStyle().Padding(0, 1)
+
+			if ui.color && row == table.HeaderRow {
+				style = style.Foreground(lipgloss.Color(headingColor))
+			}
+
+			return style
 		})
+
+	if ui.color {
+		inventory.BorderStyle(
+			lipgloss.NewStyle().
+				Foreground(lipgloss.Color(borderColor)),
+		)
+	}
 
 	for _, row := range rows {
 		inventory.Row(
 			row.Package,
 			printable(row.Source),
 			printable(row.Branch),
-			row.State,
+			ui.preparationIndicator(row.State),
 		)
 	}
 
@@ -42,4 +55,19 @@ func (ui display) renderRichInventory(
 	)
 
 	return err
+}
+
+// preparationIndicator returns a human-readable preparation
+// state with a distinct symbol for interactive terminal output.
+func (ui display) preparationIndicator(state string) string {
+	switch state {
+	case "yes":
+		return "● Yes"
+	case "no":
+		return "○ No"
+	case "incomplete":
+		return "◐ Incomplete"
+	default:
+		return printable(state)
+	}
 }
