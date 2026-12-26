@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 )
@@ -159,7 +160,7 @@ func TestRenderInventorySummary(t *testing.T) {
 
 			actual := RenderInventorySummary(
 				"2 packages",
-				0.05,
+				50*time.Millisecond,
 				tt.color,
 			)
 

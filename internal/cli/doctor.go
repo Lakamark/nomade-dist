@@ -63,7 +63,7 @@ func (ui display) doctor(
 		summary := terminalui.RenderDoctorSummary(
 			len(checks),
 			failed,
-			time.Since(start).Seconds(),
+			time.Since(start),
 			ui.color,
 		)
 

@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 )
@@ -137,7 +138,7 @@ func TestRenderDoctorSummary(t *testing.T) {
 			actual := RenderDoctorSummary(
 				tt.total,
 				tt.failed,
-				0.08,
+				80*time.Millisecond,
 				false,
 			)
 
@@ -195,7 +196,7 @@ func TestRenderDoctorSummaryUsesSemanticColors(t *testing.T) {
 
 			expected := indicator + " " + tt.message + " in " + duration
 
-			actual := RenderDoctorSummary(6, tt.failed, 0.08, true)
+			actual := RenderDoctorSummary(6, tt.failed, 80*time.Millisecond, true)
 
 			if actual != expected {
 				t.Errorf(

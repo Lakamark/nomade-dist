@@ -1,6 +1,9 @@
 package ui
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // RenderDoctorTable renders diagnostic results using the
 // shared terminal table with centered status indicators.
@@ -29,15 +32,11 @@ func DoctorIndicator(ok bool, color bool) string {
 func RenderDoctorSummary(
 	total int,
 	failed int,
-	elapsed float64,
+	elapsed time.Duration,
 	color bool,
 ) string {
 	indicator := DoctorIndicator(failed == 0, color)
-	duration := colorize(
-		fmt.Sprintf("%.2fs", elapsed),
-		MutedColor,
-		color,
-	)
+	duration := formatDuration(elapsed, color)
 
 	var message string
 

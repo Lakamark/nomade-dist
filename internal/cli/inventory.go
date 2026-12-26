@@ -107,7 +107,7 @@ func (ui display) inventory(
 	if ui.rich && !opts.all && !opts.json {
 		summary := terminalui.RenderInventorySummary(
 			packageCount(len(rows)),
-			time.Since(start).Seconds(),
+			time.Since(start),
 			ui.color,
 		)
 

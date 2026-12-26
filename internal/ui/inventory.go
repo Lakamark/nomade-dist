@@ -1,6 +1,9 @@
 package ui
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // RenderInventoryTable renders the package inventory using
 // the shared terminal table presentation.
@@ -34,15 +37,11 @@ func PreparationIndicator(state string, color bool) string {
 // message with semantic success and duration colors.
 func RenderInventorySummary(
 	count string,
-	elapsed float64,
+	elapsed time.Duration,
 	color bool,
 ) string {
 	success := colorize("✓", SuccessColor, color)
-	duration := colorize(
-		fmt.Sprintf("%.2fs", elapsed),
-		MutedColor,
-		color,
-	)
+	duration := formatDuration(elapsed, color)
 
 	return fmt.Sprintf("%s %s found in %s", success, count, duration)
 }

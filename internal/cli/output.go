@@ -202,6 +202,10 @@ func (d display) render(
 		return json.NewEncoder(w).Encode(result)
 
 	case d.rich:
+		if !opts.prepare && !opts.publish && !opts.review {
+			return d.renderRichStatus(w, result, status, elapsed)
+		}
+
 		return d.renderRich(w, result, status, elapsed)
 
 	default:
