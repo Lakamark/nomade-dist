@@ -69,9 +69,29 @@ func RenderHelpSection(
 		return ""
 	}
 
-	heading := colorize(title+":", HeadingColor, color)
+	heading := RenderHelpTitle(title, color)
 
 	content := RenderHelpEntries(entries, color)
 
 	return heading + "\n" + content
+}
+
+// RenderHelpHeader renders the application name and build version
+// using the NomadeDist brand and muted colors.
+//
+// When colors are disabled, the header remains plain text.
+func RenderHelpHeader(version string, color bool) string {
+	brand := colorize("NomadeDist", BrandColor, color)
+
+	buildVersion := colorize(version, MutedColor, color)
+
+	return brand + " " + buildVersion
+}
+
+// RenderHelpTitle renders a help section title using the shared
+// heading color and appends the section delimiter.
+//
+// Callers must provide the title without a trailing colon.
+func RenderHelpTitle(title string, color bool) string {
+	return colorize(title+":", HeadingColor, color)
 }
