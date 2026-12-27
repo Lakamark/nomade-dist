@@ -78,7 +78,7 @@ func (cmd *packageCommand) reviewPackage(ctx context.Context) int {
 				return exitFailure
 			}
 
-			if err := readConsent(ctx, os.Stdin); err != nil {
+			if err := readPublicationConsent(ctx, os.Stdin); err != nil {
 				if code, handled := reportContextError(
 					err,
 					cmd.stderr,

@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/Lakamark/nomade-dist/internal/config"
+	"github.com/Lakamark/nomade-dist/internal/distribution"
 	"github.com/Lakamark/nomade-dist/internal/git"
 )
 
@@ -104,9 +105,16 @@ func (cmd *packageCommand) inspectPackage(ctx context.Context) int {
 	return exitSuccess
 }
 
-// countCommits computes ahead and behind counts only when
-// the selected output format requires them.
+// countCommits computes divergence counters only when the
+// selected output format requires them.
+//
+// Uninitialized distributions have no remote commit to compare.
+// Skip the comparison and its progress indicator entirely.
 func (cmd *packageCommand) countCommits(ctx context.Context) int {
+	if cmd.status == distribution.NotInitialized {
+		return exitSuccess
+	}
+
 	if !cmd.ui.rich && !cmd.options.json && !cmd.options.verbose {
 		return exitSuccess
 	}

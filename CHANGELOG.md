@@ -7,6 +7,16 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+- Add [detailed help](docs/commands/README.md#built-in-help) for all eight
+  commands with aligned options, examples and warnings. Both `-h` and
+  `--help` work without a repository and produce plain text in pipes.
+- Report empty remote repositories as `not initialized` in package and
+  inventory status. Skip divergence counting until a remote commit exists.
+- Add [initial distribution](docs/commands/README.md#initialize-an-empty-repository)
+  with a dry run, explicit consent, a create-only lease and tip verification.
+- Require Git to confirm new branch creation for initialization and review,
+  including when another publisher has already pushed the same commit.
+
 ## [0.1.0-alpha.3] - 2026-12-22
 
 This release adds a [pull request workflow](docs/review.md) for

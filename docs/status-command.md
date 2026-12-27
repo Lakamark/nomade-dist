@@ -123,16 +123,29 @@ those changes must be included in the comparison.
 
 ## Synchronization statuses
 
-A successful inspection produces one of five synchronization
+A successful inspection produces one of six synchronization
 statuses.
 
 | Status | Plain output |
 |---|---|
+| `NotInitialized` | `not initialized` |
 | `UpToDate` | `up to date` |
 | `UpdateAvailable` | `update available` |
 | `DistributionAhead` | `distribution ahead` |
 | `Diverged` | `diverged histories` |
 | `Unrelated` | `unrelated histories` |
+
+### Not initialized
+
+The configured branch was missing and Git advertised no references.
+This is a successful inspection. A missing branch in a repository with
+other visible branches or tags is an error. Authentication failures
+also remain errors. To preview the first branch, see
+[init](commands/README.md#initialize-an-empty-repository).
+
+Single-package JSON keeps `remote_commit` empty and both counters at
+zero. No comparison ran. Check `status` before interpreting these values.
+The interactive view omits the counters.
 
 ### Up to date
 
@@ -249,7 +262,7 @@ Diagnostics are written to standard error.
 | `2` | Invalid command-line arguments. |
 | `130` | Execution interrupted by the user. |
 
-All five synchronization statuses return exit code `0`.
+All six synchronization statuses return exit code `0`.
 
 An available update, a distribution ahead of the source,
 divergent histories and unrelated histories are valid
@@ -336,7 +349,7 @@ Exit code: `1`.
 ### Inspection failure
 
 Remote inspection failures may occur when a repository is
-unavailable, a branch does not exist, authentication fails
+unavailable, a branch is missing from a nonempty repository, authentication fails
 or a transport restriction prevents access.
 
 NomadeDist reports a diagnostic on standard error and limits
@@ -499,7 +512,7 @@ CLI tests cover argument handling, configuration loading,
 package lookup and error reporting.
 
 Integration tests use isolated temporary Git repositories
-to reproduce all five synchronization statuses without
+to reproduce synchronization statuses without
 contacting external Git hosting services.
 
 Each integration fixture receives an independent working

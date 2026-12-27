@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -330,4 +331,27 @@ func TestConfirmPushProtectsRemoteCredentials(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReadPublicationConsentDetectsDelayedWindowsInterrupt verifies
+// that a console EOF preceding Ctrl+C preserves the interruption.
+func TestReadPublicationConsentDetectsDelayedWindowsInterrupt(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows console behavior")
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		time.AfterFunc(time.Millisecond, cancel)
+
+		reader := iotest.ErrReader(io.EOF)
+
+		err := readPublicationConsent(ctx, reader)
+
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context cancellation, got %v", err)
+		}
+	})
 }

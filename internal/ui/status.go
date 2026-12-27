@@ -76,6 +76,10 @@ func RenderStatusLabel(
 			label = "content up to date"
 		}
 
+	case distribution.NotInitialized:
+		symbol = "○"
+		foreground = WarningColor
+
 	case distribution.UpdateAvailable:
 		symbol = "↑"
 		foreground = HeadingColor

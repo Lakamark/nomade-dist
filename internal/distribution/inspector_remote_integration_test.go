@@ -353,3 +353,221 @@ func TestInspectorInspectRemoteReturnsDivergedForDivergentGitHistories(
 		t.Fatalf("expected Diverged, got %s", status)
 	}
 }
+
+func TestInspectorInspectRemoteReturnsNotInitializedForEmptyRepository(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Toolkit\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := newGitFixture(t)
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+	if err != nil {
+		t.Fatalf("unexpected empty repository inspection error: %v", err)
+	}
+
+	if status != distribution.NotInitialized {
+		t.Fatalf("expected NotInitialized, got %s", status)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected no remote commit, got %q", commit)
+	}
+}
+
+func TestInspectorInspectRemoteRejectsMissingBranchInNonEmptyRepository(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Toolkit\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := local.Clone()
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"main",
+		remote.directory,
+		"missing-branch",
+	)
+
+	if err == nil {
+		t.Fatal("expected an error for a missing remote branch")
+	}
+
+	if status != distribution.Unknown {
+		t.Fatalf("expected Unknown, got %s", status)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected no remote commit, got %q", commit)
+	}
+
+	var commandError *git.CommandError
+
+	if !errors.As(err, &commandError) {
+		t.Fatalf("expected a Git command error, got %T: %v", err, err)
+	}
+
+	if commandError.Command != "fetch" {
+		t.Fatalf("expected fetch error, got %q", commandError.Command)
+	}
+}
+
+func TestInspectorInspectRemoteRejectsInvalidBranchInEmptyRepository(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Toolkit\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := newGitFixture(t)
+
+	inspector := distribution.NewInspector(local.Repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"main",
+		remote.directory,
+		"invalid..branch",
+	)
+
+	if !errors.Is(err, git.ErrInvalidBranch) {
+		t.Fatalf("expected ErrInvalidBranch, got %v", err)
+	}
+
+	if status != distribution.Unknown {
+		t.Fatalf("expected Unknown, got %s", status)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected no remote commit, got %q", commit)
+	}
+}
+
+// failingRemoteProbeRepository delegates regular Git operations
+// to a real repository while simulating a failed remote probe.
+type failingRemoteProbeRepository struct {
+	distribution.Repository
+	probeErr   error
+	probeCalls int
+}
+
+// IsRemoteEmpty simulates a failure during remote discovery.
+func (r *failingRemoteProbeRepository) IsRemoteEmpty(
+	ctx context.Context,
+	remote string,
+) (bool, error) {
+	r.probeCalls++
+
+	return false, r.probeErr
+}
+
+func TestInspectorInspectRemotePreservesRemoteProbeError(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Toolkit\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := newGitFixture(t)
+
+	expected := errors.New("remote inspection interrupted")
+
+	repository := &failingRemoteProbeRepository{
+		Repository: local.Repository,
+		probeErr:   expected,
+	}
+
+	inspector := distribution.NewInspector(repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+
+	if !errors.Is(err, expected) {
+		t.Fatalf("expected remote probe error, got %v", err)
+	}
+
+	if status != distribution.Unknown {
+		t.Fatalf("expected Unknown, got %s", status)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected no remote commit, got %q", commit)
+	}
+
+	if repository.probeCalls != 1 {
+		t.Fatalf(
+			"expected exactly one remote probe, got %d",
+			repository.probeCalls,
+		)
+	}
+}
+
+func TestInspectorInspectRemoteSkipsProbeAfterSuccessfulFetch(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	local := newGitFixture(t)
+	local.StageFile("README.md", "NomadRelay Toolkit\n")
+	local.CreateCommit("Initial package commit")
+
+	remote := local.Clone()
+
+	repository := &failingRemoteProbeRepository{
+		Repository: local.Repository,
+		probeErr:   errors.New("unexpected remote probe"),
+	}
+
+	inspector := distribution.NewInspector(repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"main",
+		remote.directory,
+		"main",
+	)
+
+	if err != nil {
+		t.Fatalf("unexpected inspection error: %v", err)
+	}
+
+	if status != distribution.UpToDate {
+		t.Fatalf("expected UpToDate, got %s", status)
+	}
+
+	if commit == "" {
+		t.Fatal("expected a resolved remote commit")
+	}
+
+	if repository.probeCalls != 0 {
+		t.Fatalf(
+			"expected no remote probes, got %d",
+			repository.probeCalls,
+		)
+	}
+}

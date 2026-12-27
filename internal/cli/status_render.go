@@ -10,8 +10,15 @@ import (
 	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
 
+// emptyRemoteDetails describes an accessible remote repository
+// that has not received its first distribution.
+const emptyRemoteDetails = "Remote repository is empty"
+
 // renderRichStatus displays the interactive package status,
-// including its properties, divergence counters and execution time.
+// its properties and execution time.
+//
+// Uninitialized distributions display an informational message
+// instead of divergence counters because no remote commit exists.
 func (d display) renderRichStatus(
 	w io.Writer,
 	result report,
@@ -22,13 +29,7 @@ func (d display) renderRichStatus(
 	label := d.statusLabel(result, status)
 
 	table := terminalui.RenderStatusTable(
-		statusProperties(result),
-		d.color,
-	)
-
-	counters := terminalui.RenderStatusCounters(
-		result.Ahead,
-		result.Behind,
+		statusProperties(result, status),
 		d.color,
 	)
 
@@ -39,7 +40,19 @@ func (d display) renderRichStatus(
 	fmt.Fprintf(&buf, "\n  %s\n\n", heading)
 	fmt.Fprintf(&buf, "  %s  %s\n\n", printable(result.Package), label)
 	fmt.Fprintln(&buf, table)
-	fmt.Fprintf(&buf, "\n  %s\n\n", counters)
+
+	if status == distribution.NotInitialized {
+		fmt.Fprintf(&buf, "\n  %s\n\n", emptyRemoteDetails)
+	} else {
+		counters := terminalui.RenderStatusCounters(
+			result.Ahead,
+			result.Behind,
+			d.color,
+		)
+
+		fmt.Fprintf(&buf, "\n  %s\n\n", counters)
+	}
+
 	fmt.Fprintf(&buf, "  %s\n", summary)
 
 	_, err := buf.WriteTo(w)
@@ -67,7 +80,13 @@ func (d display) statusLabel(
 
 // statusProperties builds the property rows displayed in the
 // interactive status table without modifying the original report.
-func statusProperties(result report) [][]string {
+//
+// Uninitialized distributions display an explicit placeholder
+// because no remote commit is available.
+func statusProperties(
+	result report,
+	status distribution.Status,
+) [][]string {
 	rows := [][]string{
 		{"Source", printable(result.Source)},
 	}
@@ -78,10 +97,16 @@ func statusProperties(result report) [][]string {
 		})
 	}
 
+	remoteCommit := fmt.Sprintf("%.7s", result.Target)
+
+	if status == distribution.NotInitialized {
+		remoteCommit = "Not initialized"
+	}
+
 	rows = append(rows,
 		[]string{"Branch", printable(result.Branch)},
 		[]string{"Local", fmt.Sprintf("%.7s", result.Local)},
-		[]string{"Remote", fmt.Sprintf("%.7s", result.Target)},
+		[]string{"Remote", remoteCommit},
 	)
 
 	if result.Ref != "" {

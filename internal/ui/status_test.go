@@ -214,6 +214,12 @@ func TestRenderStatusLabel(t *testing.T) {
 			label:      "? unknown",
 			foreground: MutedColor,
 		},
+		{
+			name:       "not initialized",
+			status:     distribution.NotInitialized,
+			label:      "○ not initialized",
+			foreground: WarningColor,
+		},
 	}
 
 	for _, tt := range tests {

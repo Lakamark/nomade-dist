@@ -357,3 +357,57 @@ func TestInspectorInspectRemoteReturnsUpdateAvailable(t *testing.T) {
 		t.Errorf("expected UpdateAvailable, got %s", status)
 	}
 }
+
+func TestInspectorInspectRemotePreservesComparisonError(
+	t *testing.T,
+) {
+	t.Parallel()
+
+	expected := errors.New("unable to determine merge base")
+
+	repository := &stubRepository{
+		resolveCommit: func(
+			ctx context.Context,
+			revision string,
+		) (string, error) {
+			return "local-commit", nil
+		},
+
+		fetchBranch: func(
+			ctx context.Context,
+			remote string,
+			branch string,
+		) (string, error) {
+			return "remote-commit", nil
+		},
+
+		mergeBase: func(
+			ctx context.Context,
+			left string,
+			right string,
+		) (string, bool, error) {
+			return "", false, expected
+		},
+	}
+
+	inspector := NewInspector(repository)
+
+	status, commit, err := inspector.InspectRemoteWithCommit(
+		context.Background(),
+		"extracted",
+		"https://example.invalid/toolkit.git",
+		"main",
+	)
+
+	if !errors.Is(err, expected) {
+		t.Fatalf("expected comparison error, got %v", err)
+	}
+
+	if status != Unknown {
+		t.Fatalf("expected Unknown, got %s", status)
+	}
+
+	if commit != "" {
+		t.Fatalf("expected no remote commit, got %q", commit)
+	}
+}

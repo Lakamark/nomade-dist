@@ -1,6 +1,10 @@
 package distribution
 
-import "context"
+import (
+	"context"
+
+	"github.com/Lakamark/nomade-dist/internal/git"
+)
 
 // InspectRemote determines the synchronization status between
 // an extracted package commit and a remote distribution branch.
@@ -39,6 +43,21 @@ func (i *Inspector) InspectRemoteWithCommit(
 
 	distribution, err := i.repository.FetchBranch(ctx, remote, branch)
 	if err != nil {
+		// Only inspect advertised references when Git explicitly
+		// reports that the requested remote branch is missing.
+		if !git.IsMissingRemoteBranch(err, branch) {
+			return Unknown, "", err
+		}
+
+		empty, probeErr := i.repository.IsRemoteEmpty(ctx, remote)
+		if probeErr != nil {
+			return Unknown, "", probeErr
+		}
+
+		if empty {
+			return NotInitialized, "", nil
+		}
+
 		return Unknown, "", err
 	}
 

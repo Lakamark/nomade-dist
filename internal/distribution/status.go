@@ -22,6 +22,10 @@ const (
 
 	// Unrelated indicates that both histories have no common ancestor.
 	Unrelated
+
+	// NotInitialized indicates that the remote repository
+	// advertises no references and awaits its first distribution.
+	NotInitialized
 )
 
 // String returns the human-readable synchronization status.
@@ -37,6 +41,8 @@ func (s Status) String() string {
 		return "diverged histories"
 	case Unrelated:
 		return "unrelated histories"
+	case NotInitialized:
+		return "not initialized"
 	default:
 		return "unknown"
 	}

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -16,22 +15,10 @@ const (
 	usageMessage     = "Usage: nomade-dist <command> <package>"
 )
 
-const helpMessage = usageMessage + `
-
-  list                     List packages and local preparations
-  status <package> | --all Inspect one package or all packages
-  prepare <package>        Pin an eligible update locally
-  publish <package>        Confirm and push, or use --dry-run to simulate
-  review <package>         Create a branch for a pull request, or use --dry-run
-  discard <package>        Remove a local preparation
-  doctor                   Check the local environment
-  --version                Show the current version
-
-Use <command> --help for options.`
-
 var commandSyntax = map[string]string{
 	"list":    "list",
 	"status":  "status (<package> | --all)",
+	"init":    "init <package> [--dry-run | --yes]",
 	"prepare": "prepare <package>",
 	"publish": "publish <package> [--dry-run | --yes]",
 	"review":  "review <package> [--dry-run | --yes]",
@@ -93,8 +80,7 @@ func run(
 			return printVersion(stdout, stderr)
 
 		case "--help", "-h":
-			fmt.Fprintln(stdout, helpMessage)
-			return exitSuccess
+			return printHelp(stdout, stderr)
 		}
 	}
 
@@ -112,13 +98,12 @@ func run(
 	}
 
 	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-		fmt.Fprintf(
+		return printCommandHelp(
 			stdout,
-			"Usage: nomade-dist %s [--plain | --json [--pretty]] [--no-color] [--verbose]\n",
+			stderr,
+			command,
 			syntax,
 		)
-
-		return exitSuccess
 	}
 
 	name, opts, failure := parseCommand(command, args[1:])
@@ -135,6 +120,22 @@ func run(
 	ui := detectDisplay(stdout, stderr, opts)
 
 	switch {
+	case (command == "init" || opts.publish || opts.review) && !opts.dryRun && !opts.yes && !canPrompt(stderr):
+		writeDiagnostic(stderr, command+" requires an interactive terminal or --yes")
+		return exitInvalidUsage
+
+	case command == "init":
+		cmd := newPackageCommand(
+			ui,
+			directory,
+			name,
+			stdout,
+			stderr,
+			opts,
+		)
+
+		return cmd.initializePackage(ctx)
+
 	case command == "discard":
 		return ui.runDiscard(ctx, directory, name, stdout, stderr, opts)
 
@@ -143,10 +144,6 @@ func run(
 
 	case command == "list" || opts.all:
 		return ui.inventory(ctx, directory, stdout, stderr, opts)
-
-	case (opts.publish || opts.review) && !opts.dryRun && !opts.yes && !canPrompt(stderr):
-		writeDiagnostic(stderr, command+" requires an interactive terminal or --yes")
-		return exitInvalidUsage
 
 	default:
 		return ui.runPackage(ctx, directory, name, stdout, stderr, opts)
@@ -185,7 +182,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 			flags.all = true
 
 		case "--yes":
-			if command != "publish" && command != "review" {
+			if command != "publish" && command != "review" && command != "init" {
 				return "", flags, &argumentError{
 					kind:   unsupportedOption,
 					option: arg,
@@ -221,7 +218,7 @@ func parseCommand(command string, args []string) (string, options, *argumentErro
 		return "", opts, &argumentError{kind: conflictingPublishOptions}
 	}
 
-	if opts.dryRun && !opts.publish && !opts.review {
+	if opts.dryRun && !opts.publish && !opts.review && command != "init" {
 		return "", opts, &argumentError{
 			kind:   unsupportedOption,
 			option: "--dry-run",
