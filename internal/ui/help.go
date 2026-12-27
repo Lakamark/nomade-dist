@@ -43,7 +43,7 @@ func RenderHelpEntries(entries []HelpEntry, color bool) string {
 		width := lipgloss.Width(entry.Label)
 		padding := strings.Repeat(" ", maxWidth-width+columnSpacing)
 
-		label := colorize(entry.Label, SuccessColor, color)
+		label := colorize(entry.Label, BrandColor, color)
 
 		line := indentation + label + padding + entry.Description
 
@@ -51,4 +51,27 @@ func RenderHelpEntries(entries []HelpEntry, color bool) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// RenderHelpSection renders a help section with a semantic
+// heading followed by a list of aligned help entries.
+//
+// Empty sections produce no output. The caller is responsible
+// for managing spacing between consecutive sections.
+//
+// The returned string does not contain a trailing newline.
+func RenderHelpSection(
+	title string,
+	entries []HelpEntry,
+	color bool,
+) string {
+	if len(entries) == 0 {
+		return ""
+	}
+
+	heading := colorize(title+":", HeadingColor, color)
+
+	content := RenderHelpEntries(entries, color)
+
+	return heading + "\n" + content
 }
