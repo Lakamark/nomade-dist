@@ -271,3 +271,60 @@ func TestRunCommandHelpReportsWriteFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestRunDisplaysPublicationHelp verifies that both help options
+// display publication-specific documentation without requiring
+// Git access, package configuration or an existing preparation.
+func TestRunDisplaysPublicationHelp(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "long help option",
+			args: []string{"publish", "--help"},
+		},
+		{
+			name: "short help option",
+			args: []string{"publish", "-h"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := runCLI(
+				t.TempDir(),
+				tt.args...,
+			)
+
+			if code != exitSuccess {
+				t.Fatalf(
+					"expected exit code %d, got %d",
+					exitSuccess,
+					code,
+				)
+			}
+
+			if stderr != "" {
+				t.Fatalf("unexpected stderr: %q", stderr)
+			}
+
+			want := "NomadeDist " + version + "\n\n" +
+				"Publish a prepared package update.\n\n" +
+				"Usage:\n" +
+				"  nomade-dist publish <package> [--dry-run | --yes]"
+
+			if !strings.HasPrefix(stdout, want) {
+				t.Fatalf(
+					"expected publication help header %q, got %q",
+					want,
+					stdout,
+				)
+			}
+		})
+	}
+}
