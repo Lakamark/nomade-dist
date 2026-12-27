@@ -16,20 +16,6 @@ const (
 	usageMessage     = "Usage: nomade-dist <command> <package>"
 )
 
-const helpMessage = usageMessage + `
-
-  list                     List packages and local preparations
-  status <package> | --all Inspect one package or all packages
-  init <package>           Create the first branch, or preview with --dry-run
-  prepare <package>        Pin an eligible update locally
-  publish <package>        Confirm and push, or use --dry-run to simulate
-  review <package>         Create a branch for a pull request, or use --dry-run
-  discard <package>        Remove a local preparation
-  doctor                   Check the local environment
-  --version                Show the current version
-
-Use <command> --help for options.`
-
 var commandSyntax = map[string]string{
 	"list":    "list",
 	"status":  "status (<package> | --all)",
@@ -95,8 +81,7 @@ func run(
 			return printVersion(stdout, stderr)
 
 		case "--help", "-h":
-			fmt.Fprintln(stdout, helpMessage)
-			return exitSuccess
+			return printHelp(stdout, stderr)
 		}
 	}
 

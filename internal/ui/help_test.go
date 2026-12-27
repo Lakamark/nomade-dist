@@ -301,3 +301,204 @@ func TestRenderHelpSectionSingleEntry(t *testing.T) {
 		t.Fatalf("expected %q, got %q", want, got)
 	}
 }
+
+// TestRenderHelpHeader verifies that the application name
+// and build version preserve their respective visual styles.
+func TestRenderHelpHeader(t *testing.T) {
+	t.Parallel()
+
+	const version = "v0.1.0-alpha.4"
+
+	brandStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(BrandColor))
+
+	versionStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(MutedColor))
+
+	tests := []struct {
+		name  string
+		color bool
+		want  string
+	}{
+		{
+			name: "without color",
+			want: "NomadeDist " + version,
+		},
+		{
+			name:  "with color",
+			color: true,
+			want: brandStyle.Render("NomadeDist") + " " +
+				versionStyle.Render(version),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := RenderHelpHeader(version, tt.color)
+
+			if got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+// TestRenderHelpExample verifies command highlighting,
+// argument preservation and spacing for example commands.
+func TestRenderHelpExample(t *testing.T) {
+	t.Parallel()
+
+	style := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(BrandColor))
+
+	tests := []struct {
+		name      string
+		command   string
+		arguments string
+		color     bool
+		want      string
+	}{
+		{
+			name:    "without arguments",
+			command: "list",
+			want:    "  nomade-dist list",
+		},
+		{
+			name:      "with arguments",
+			command:   "status",
+			arguments: "--all",
+			want:      "  nomade-dist status --all",
+		},
+		{
+			name:    "colored command without arguments",
+			command: "list",
+			color:   true,
+			want:    "  nomade-dist " + style.Render("list"),
+		},
+		{
+			name:      "colored command with arguments",
+			command:   "init",
+			arguments: "logger --dry-run",
+			color:     true,
+			want: "  nomade-dist " + style.Render("init") +
+				" logger --dry-run",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := RenderHelpExample(
+				tt.command,
+				tt.arguments,
+				tt.color,
+			)
+
+			if got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+// TestRenderHelpFooter verifies that secondary guidance uses
+// the muted foreground color when enabled and preserves the
+// original message without additional whitespace.
+func TestRenderHelpFooter(t *testing.T) {
+	t.Parallel()
+
+	const message = `Run "nomade-dist <command> --help" for more information.`
+
+	style := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(MutedColor))
+
+	tests := []struct {
+		name  string
+		color bool
+		want  string
+	}{
+		{
+			name: "without color",
+			want: message,
+		},
+		{
+			name:  "with muted color",
+			color: true,
+			want:  style.Render(message),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := RenderHelpFooter(message, tt.color)
+
+			if got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}
+
+// TestRenderHelpSectionsSharedWidth verifies that independent
+// sections share the widest visible label across all entries.
+//
+// Empty sections must not introduce additional headings or
+// blank lines, and Unicode labels must use terminal cell widths.
+func TestRenderHelpSectionsSharedWidth(t *testing.T) {
+	t.Parallel()
+
+	sections := []HelpSection{
+		{
+			Title: "Inspection",
+			Entries: []HelpEntry{
+				{
+					Label:       "list",
+					Description: "List packages",
+				},
+				{
+					Label:       "日本",
+					Description: "Wide characters",
+				},
+			},
+		},
+		{
+			Title: "Empty section",
+		},
+		{
+			Title: "Distribution",
+			Entries: []HelpEntry{
+				{
+					Label:       "synchronize",
+					Description: "Synchronize packages",
+				},
+				{
+					Label:       "café",
+					Description: "Accented characters",
+				},
+			},
+		},
+	}
+
+	const want = "Inspection:\n" +
+		"  list         List packages\n" +
+		"  日本         Wide characters\n" +
+		"\n" +
+		"Distribution:\n" +
+		"  synchronize  Synchronize packages\n" +
+		"  café         Accented characters"
+
+	got := RenderHelpSections(sections, false)
+
+	if got != want {
+		t.Fatalf(
+			"unexpected shared section alignment:\nwant:\n%s\ngot:\n%s",
+			want,
+			got,
+		)
+	}
+}

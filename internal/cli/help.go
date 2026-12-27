@@ -1,10 +1,33 @@
 package cli
 
 import (
+	"fmt"
+	"io"
 	"strings"
 
 	terminalui "github.com/Lakamark/nomade-dist/internal/ui"
 )
+
+// printHelp writes the general application help page using
+// the presentation capabilities of the current terminal.
+//
+// Help remains available outside a Git repository and does
+// not require a package configuration file.
+//
+// Redirected output remains free of ANSI escape sequences.
+func printHelp(stdout, stderr io.Writer) int {
+	ui := detectDisplay(stdout, stderr, options{})
+
+	page := renderHelpPage(version, ui.color)
+
+	if _, err := fmt.Fprintln(stdout, page); err != nil {
+		writeDiagnostic(stderr, "unable to write help")
+
+		return exitFailure
+	}
+
+	return exitSuccess
+}
 
 // renderHelpPage assembles the general NomadeDist help page
 // using the supplied build version and terminal color settings.
@@ -19,52 +42,50 @@ func renderHelpPage(version string, color bool) string {
 	usage := terminalui.RenderHelpTitle("Usage", color) + "\n" +
 		"  nomade-dist <command> [arguments] [options]"
 
-	generalOptions := terminalui.RenderHelpSection(
-		"Options",
-		generalHelpOptions(),
+	groups := []terminalui.HelpSection{
+		{
+			Title:   "Options",
+			Entries: generalHelpOptions(),
+		},
+		{
+			Title:   "Output options",
+			Entries: outputHelpOptions(),
+		},
+		{
+			Title:   "Inspection",
+			Entries: inspectionHelpCommands(),
+		},
+		{
+			Title:   "Distribution",
+			Entries: distributionHelpCommands(),
+		},
+	}
+
+	commands := terminalui.RenderHelpSections(groups, color)
+
+	examples := strings.Join([]string{
+		terminalui.RenderHelpTitle("Examples", color),
+		terminalui.RenderHelpExample("list", "", color),
+		terminalui.RenderHelpExample("status", "--all", color),
+		terminalui.RenderHelpExample("init", "logger --dry-run", color),
+		terminalui.RenderHelpExample("publish", "logger --dry-run", color),
+	}, "\n")
+
+	footer := terminalui.RenderHelpFooter(
+		`Run "nomade-dist <command> --help" for more information.`,
 		color,
 	)
-
-	outputOptions := terminalui.RenderHelpSection(
-		"Output options",
-		outputHelpOptions(),
-		color,
-	)
-
-	inspection := terminalui.RenderHelpSection(
-		"Inspection",
-		inspectionHelpCommands(),
-		color,
-	)
-
-	distribution := terminalui.RenderHelpSection(
-		"Distribution",
-		distributionHelpCommands(),
-		color,
-	)
-
-	examples := terminalui.RenderHelpTitle("Examples", color) + "\n" +
-		"  nomade-dist list\n" +
-		"  nomade-dist status --all\n" +
-		"  nomade-dist init logger --dry-run\n" +
-		"  nomade-dist publish logger --dry-run"
-
-	footer := `Run "nomade-dist <command> --help" for more information.`
 
 	sections := []string{
 		header,
 		description,
 		usage,
-		generalOptions,
-		outputOptions,
-		inspection,
-		distribution,
+		commands,
 		examples,
 		footer,
 	}
 
 	return strings.Join(sections, "\n\n")
-
 }
 
 // generalHelpOptions returns the application-level options

@@ -91,7 +91,7 @@ func TestRunDisplaysHelp(t *testing.T) {
 				t.Errorf("expected exit code 0, got %d", exitCode)
 			}
 
-			const expected = helpMessage + "\n"
+			expected := renderHelpPage(version, false) + "\n"
 
 			if stdout != expected {
 				t.Errorf("expected stdout %q, got %q", expected, stdout)

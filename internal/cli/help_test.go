@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -140,9 +142,9 @@ func TestRenderHelpPageInspectionCommands(t *testing.T) {
 	t.Parallel()
 
 	const want = "\n\nInspection:\n" +
-		"  doctor  Check the local environment\n" +
-		"  list    List configured packages and preparations\n" +
-		"  status  Inspect package distribution status"
+		"  doctor      Check the local environment\n" +
+		"  list        List configured packages and preparations\n" +
+		"  status      Inspect package distribution status"
 
 	got := renderHelpPage("dev", false)
 
@@ -162,11 +164,11 @@ func TestRenderHelpPageDistributionCommands(t *testing.T) {
 	t.Parallel()
 
 	const want = "\n\nDistribution:\n" +
-		"  init     Initialize an empty remote repository\n" +
-		"  prepare  Prepare a package update locally\n" +
-		"  publish  Publish a prepared update\n" +
-		"  review   Create a branch for a pull request\n" +
-		"  discard  Remove a local preparation"
+		"  init        Initialize an empty remote repository\n" +
+		"  prepare     Prepare a package update locally\n" +
+		"  publish     Publish a prepared update\n" +
+		"  review      Create a branch for a pull request\n" +
+		"  discard     Remove a local preparation"
 
 	got := renderHelpPage("dev", false)
 
@@ -265,5 +267,164 @@ func TestRenderHelpPageFooter(t *testing.T) {
 			want,
 			got,
 		)
+	}
+}
+
+// TestRenderHelpPageGlobalColumnAlignment verifies that option
+// and command descriptions share the same visual column across
+// all help sections, regardless of individual label lengths.
+func TestRenderHelpPageGlobalColumnAlignment(t *testing.T) {
+	t.Parallel()
+
+	page := renderHelpPage("dev", false)
+
+	tests := []struct {
+		name        string
+		label       string
+		description string
+	}{
+		{
+			name:        "general options",
+			label:       "-h, --help",
+			description: "Display help for a command",
+		},
+		{
+			name:        "output options",
+			label:       "--plain",
+			description: "Use plain text output",
+		},
+		{
+			name:        "inspection commands",
+			label:       "doctor",
+			description: "Check the local environment",
+		},
+		{
+			name:        "distribution commands",
+			label:       "publish",
+			description: "Publish a prepared update",
+		},
+	}
+
+	const expectedColumn = 14
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, line := range strings.Split(page, "\n") {
+				if !strings.HasPrefix(line, "  "+tt.label+" ") {
+					continue
+				}
+
+				index := strings.Index(line, tt.description)
+
+				if index < 0 {
+					t.Fatalf(
+						"description missing for %q",
+						tt.label,
+					)
+				}
+
+				column := lipgloss.Width(line[:index])
+
+				if column != expectedColumn {
+					t.Fatalf(
+						"expected description at column %d, got %d for %q",
+						expectedColumn,
+						column,
+						tt.label,
+					)
+				}
+
+				return
+			}
+
+			t.Fatalf("missing help entry %q", tt.label)
+		})
+	}
+}
+
+// TestRenderHelpPageColoredExamples verifies that example
+// commands use the NomadeDist brand color while executable
+// names, package identifiers and arguments remain uncolored.
+func TestRenderHelpPageColoredExamples(t *testing.T) {
+	t.Parallel()
+
+	commandStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(terminalui.BrandColor))
+
+	headingStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(terminalui.HeadingColor))
+
+	want := headingStyle.Render("Examples:") + "\n" +
+		"  nomade-dist " + commandStyle.Render("list") + "\n" +
+		"  nomade-dist " + commandStyle.Render("status") + " --all\n" +
+		"  nomade-dist " + commandStyle.Render("init") + " logger --dry-run\n" +
+		"  nomade-dist " + commandStyle.Render("publish") + " logger --dry-run"
+
+	got := renderHelpPage("dev", true)
+
+	if !strings.Contains(got, want) {
+		t.Fatalf(
+			"expected colored examples %q, got %q",
+			want,
+			got,
+		)
+	}
+}
+
+// TestRunHelpReportsWriteFailure verifies that both general
+// help options return a failure exit code and report a
+// diagnostic when standard output cannot be written.
+func TestRunHelpReportsWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "long help option",
+			args: []string{"--help"},
+		},
+		{
+			name: "short help option",
+			args: []string{"-h"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stderr strings.Builder
+
+			stdout := failingOutputWriter{
+				err: errors.New("simulated output failure"),
+			}
+
+			code := run(
+				context.Background(),
+				t.TempDir(),
+				tt.args,
+				stdout,
+				&stderr,
+			)
+
+			if code != exitFailure {
+				t.Fatalf(
+					"expected exit code %d, got %d",
+					exitFailure,
+					code,
+				)
+			}
+
+			if !strings.Contains(stderr.String(), "unable to write help") {
+				t.Fatalf(
+					"expected output failure diagnostic, got %q",
+					stderr.String(),
+				)
+			}
+		})
 	}
 }
