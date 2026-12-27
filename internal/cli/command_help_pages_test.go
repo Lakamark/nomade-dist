@@ -123,3 +123,59 @@ func TestCommandHelpGuidance(t *testing.T) {
 		})
 	}
 }
+
+// TestCommandHelpOptionalSections checks spacing for a command with no
+// selectors, examples or warnings, including the shared footer.
+func TestCommandHelpOptionalSections(t *testing.T) {
+	t.Parallel()
+
+	definition := commandHelpDefinition{Description: "Check the project."}
+	page := renderCommandHelpPage("check", definition, false)
+
+	if !strings.Contains(page, "  nomade-dist check\n\nOutput options:\n") {
+		t.Fatal("unexpected content between usage and output options")
+	}
+
+	if strings.Contains(page, "\n\n\n") {
+		t.Fatal("empty sections must not add extra blank lines")
+	}
+
+	for _, title := range []string{"Arguments", "Options", "Examples", "Warning"} {
+		checkHelpSection(t, page, title, false)
+	}
+}
+
+// TestCommandHelpExamplesParse checks example arguments against the CLI
+// parser without running an operation or connecting to a remote.
+func TestCommandHelpExamplesParse(t *testing.T) {
+	t.Parallel()
+
+	for command, build := range commandHelp {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
+			if _, ok := commandSyntax[command]; !ok {
+				t.Fatalf("help for unknown command %q", command)
+			}
+
+			for _, example := range build().Examples {
+				if _, ok := commandSyntax[example.Command]; !ok {
+					t.Errorf("unknown example command %q", example.Command)
+					continue
+				}
+
+				args := strings.Fields(example.Arguments)
+				name, opts, failure := parseCommand(example.Command, args)
+				missing := requiresPackageName(example.Command) && name == "" && !opts.all
+
+				if failure != nil || missing {
+					t.Errorf("invalid example: %s %s", example.Command, example.Arguments)
+				}
+
+				if opts.yes {
+					t.Errorf("example skips confirmation: %s %s", example.Command, example.Arguments)
+				}
+			}
+		})
+	}
+}

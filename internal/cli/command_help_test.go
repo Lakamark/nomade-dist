@@ -73,8 +73,9 @@ func TestInitializationHelpArguments(t *testing.T) {
 	const want = "\n\nArguments:\n" +
 		"  <package>   Package identifier from nomade-dist.json"
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -97,8 +98,9 @@ func TestInitializationHelpOptions(t *testing.T) {
 		"  --dry-run   Preview initialization without pushing\n" +
 		"  --yes       Push the initial branch without confirmation"
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -123,8 +125,9 @@ func TestInitializationHelpOutputOptions(t *testing.T) {
 		"  --no-color  Disable colored output\n" +
 		"  --verbose   Display additional information"
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -148,8 +151,9 @@ func TestInitializationHelpExamples(t *testing.T) {
 		"  nomade-dist init logger --dry-run --json --pretty\n" +
 		"  nomade-dist init logger"
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -173,8 +177,9 @@ func TestInitializationHelpWarning(t *testing.T) {
 		"  Deleted files and sensitive data may remain in past commits.\n" +
 		"  Verify the destination and history before publishing."
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -194,8 +199,9 @@ func TestInitializationHelpFooter(t *testing.T) {
 
 	const want = "\n\nRun \"nomade-dist --help\" for general information."
 
-	got := renderInitializationHelp(
+	got := renderCommandHelpPage(
 		commandSyntax["init"],
+		initializationHelp(),
 		false,
 	)
 
@@ -208,8 +214,8 @@ func TestInitializationHelpFooter(t *testing.T) {
 	}
 }
 
-// TestRunCommandHelpReportsWriteFailure verifies that both
-// dedicated and generic command help handlers propagate
+// TestRunCommandHelpReportsWriteFailure verifies that individual
+// command help pages propagate
 // output failures through the CLI exit code and diagnostics.
 func TestRunCommandHelpReportsWriteFailure(t *testing.T) {
 	t.Parallel()
@@ -227,11 +233,11 @@ func TestRunCommandHelpReportsWriteFailure(t *testing.T) {
 			args: []string{"init", "-h"},
 		},
 		{
-			name: "generic long help",
+			name: "status long help",
 			args: []string{"status", "--help"},
 		},
 		{
-			name: "generic short help",
+			name: "status short help",
 			args: []string{"status", "-h"},
 		},
 	}

@@ -28,6 +28,19 @@ type helpExample struct {
 	Arguments string
 }
 
+// commandHelp maps each command to its content builder. Only the requested
+// page is constructed. The parser owns the usage syntax in commandSyntax.
+var commandHelp = map[string]func() commandHelpDefinition{
+	"discard": discardHelp,
+	"doctor":  doctorHelp,
+	"init":    initializationHelp,
+	"list":    listHelp,
+	"prepare": prepareHelp,
+	"publish": publicationHelp,
+	"review":  reviewHelp,
+	"status":  statusHelp,
+}
+
 // printCommandHelp writes command-specific documentation
 // using the presentation capabilities of the current terminal.
 //
@@ -39,23 +52,16 @@ func printCommandHelp(
 	command string,
 	syntax string,
 ) int {
+	build, ok := commandHelp[command]
+	if !ok {
+		writeDiagnostic(stderr, "command help unavailable")
+
+		return exitFailure
+	}
+
 	ui := detectDisplay(stdout, stderr, options{})
 
-	var page string
-
-	switch command {
-	case "init":
-		page = renderInitializationHelp(syntax, ui.color)
-
-	case "publish":
-		page = renderPublicationHelp(syntax, ui.color)
-
-	default:
-		page = fmt.Sprintf(
-			"Usage: nomade-dist %s [--plain | --json [--pretty]] [--no-color] [--verbose]",
-			syntax,
-		)
-	}
+	page := renderCommandHelpPage(syntax, build(), ui.color)
 
 	if _, err := fmt.Fprintln(stdout, page); err != nil {
 		writeDiagnostic(stderr, "unable to write command help")
@@ -172,94 +178,4 @@ func packageHelpArguments() []terminalui.HelpEntry {
 			Description: "Package identifier from nomade-dist.json",
 		},
 	}
-}
-
-// renderInitializationHelp describes the initial publication
-// of an extracted package to an empty remote repository.
-func renderInitializationHelp(syntax string, color bool) string {
-	definition := commandHelpDefinition{
-		Description: "Initialize an empty remote repository.",
-
-		Arguments: packageHelpArguments(),
-
-		Options: []terminalui.HelpEntry{
-			{
-				Label:       "--dry-run",
-				Description: "Preview initialization without pushing",
-			},
-			{
-				Label:       "--yes",
-				Description: "Push the initial branch without confirmation",
-			},
-		},
-
-		Examples: []helpExample{
-			{
-				Command:   "init",
-				Arguments: "logger --dry-run",
-			},
-			{
-				Command:   "init",
-				Arguments: "logger --dry-run --json --pretty",
-			},
-			{
-				Command:   "init",
-				Arguments: "logger",
-			},
-		},
-
-		Warnings: []string{
-			"Initialization publishes the extracted package history.",
-			"Deleted files and sensitive data may remain in past commits.",
-			"Verify the destination and history before publishing.",
-		},
-	}
-
-	return renderCommandHelpPage(syntax, definition, color)
-}
-
-// renderPublicationHelp describes the publication of an existing
-// package preparation to its configured remote branch.
-//
-// Examples present preparation and preview operations before
-// interactive publication.
-func renderPublicationHelp(syntax string, color bool) string {
-	definition := commandHelpDefinition{
-		Description: "Publish a prepared package update.",
-
-		Arguments: packageHelpArguments(),
-
-		Options: []terminalui.HelpEntry{
-			{
-				Label:       "--dry-run",
-				Description: "Preview publication without pushing",
-			},
-			{
-				Label:       "--yes",
-				Description: "Publish without interactive confirmation",
-			},
-		},
-
-		Examples: []helpExample{
-			{
-				Command:   "prepare",
-				Arguments: "logger",
-			},
-			{
-				Command:   "publish",
-				Arguments: "logger --dry-run",
-			},
-			{
-				Command:   "publish",
-				Arguments: "logger",
-			},
-		},
-
-		Warnings: []string{
-			"Publication updates the configured remote branch.",
-			"Verify the prepared commit and destination before pushing.",
-		},
-	}
-
-	return renderCommandHelpPage(syntax, definition, color)
 }
