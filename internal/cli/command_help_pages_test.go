@@ -89,6 +89,7 @@ func TestCommandHelpGuidance(t *testing.T) {
 			"nomade-dist publish logger --dry-run\n",
 		},
 		"discard": {
+			"Package ID of the local preparation",
 			"nomade-dist discard logger\n",
 			"Discard removes the local preparation immediately.",
 			"The remote branch is unchanged.",

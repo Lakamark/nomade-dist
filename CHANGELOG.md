@@ -7,6 +7,9 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+- Add [detailed help](docs/commands/README.md#built-in-help) for all eight
+  commands with aligned options, examples and warnings. Both `-h` and
+  `--help` work without a repository and produce plain text in pipes.
 - Report empty remote repositories as `not initialized` in package and
   inventory status. Skip divergence counting until a remote commit exists.
 - Add [initial distribution](docs/commands/README.md#initialize-an-empty-repository)

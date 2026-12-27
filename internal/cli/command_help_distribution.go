@@ -142,7 +142,12 @@ func discardHelp() commandHelpDefinition {
 	return commandHelpDefinition{
 		Description: "Remove a local preparation without contacting the remote.",
 
-		Arguments: packageHelpArguments(),
+		Arguments: []terminalui.HelpEntry{
+			{
+				Label:       "<package>",
+				Description: "Package ID of the local preparation",
+			},
+		},
 
 		Examples: []helpExample{
 			{Command: "list"},

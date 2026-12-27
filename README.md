@@ -41,6 +41,13 @@ are welcome.
 
 > AI helped me build NomadeDist. Understanding, testing, improving, and maintaining it is my responsibility.
 
+## Built-in help
+
+Use `nomade-dist --help` to list commands or `nomade-dist review -h`
+to inspect one command before running it. All eight commands support
+both help aliases, even outside a Git repository.
+See [Built-in help](docs/commands/README.md#built-in-help) for examples.
+
 ## First inspection
 
 [Install the CLI](docs/installation.md) and put it on your PATH.
@@ -88,7 +95,7 @@ for PowerShell examples, redirection and exit codes.
 |---|---|
 | Check a package for the first time | [Getting started](docs/getting-started.md) |
 | Map directories to destinations | [Configuration](docs/configuration.md) |
-| Inspect, initialize, prepare, simulate, publish or discard | [Command reference](docs/commands/README.md) |
+| Inspect, initialize, prepare, publish, review or discard | [Command reference](docs/commands/README.md) |
 | Use another monorepo | [PHP](docs/examples/php.md), [TypeScript](docs/examples/typescript.md), [Go](docs/examples/go.md) |
 | Manage three languages with one JSON file | [Mixed monorepo example](docs/examples/mixed-monorepo.md) |
 | Resolve unexpected results | [Troubleshooting](docs/troubleshooting.md) |

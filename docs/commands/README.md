@@ -17,6 +17,47 @@
 The examples use the [NomadRelay Core mapping](../../nomade-dist.example.json).
 Substitute your own package ID.
 
+## Built-in help
+
+Run `nomade-dist --help` for the command list. Use either `-h` or
+`--help` directly after a command, without a package name or other flags.
+These examples only display help. They work outside a repository and
+do not load configuration, fetch, prepare, discard or push anything.
+
+```sh
+nomade-dist doctor -h
+nomade-dist list --help
+nomade-dist status --help
+nomade-dist init --help
+nomade-dist prepare --help
+nomade-dist publish --help
+nomade-dist review --help
+nomade-dist discard --help
+```
+
+Each page includes usage, supported options and examples. Redirected
+help is plain text. For example, `nomade-dist review --help > review.txt`
+saves the instructions without creating a review branch.
+
+The examples on these pages use `logger` as a sample package ID. Replace
+it with your own ID before running an example. The examples illustrate
+different operations and are not a script to run from top to bottom.
+
+- Use `doctor` for local checks and `list` for preparation presence.
+  Neither verifies remote access.
+- Choose one package or `--all` for `status`. Both contact remote
+  repositories and may populate the local extraction cache.
+- Use `init` for the first branch in an empty repository. For an existing
+  branch, `prepare` pins an eligible update locally and `publish` pushes it.
+- Use `review` to push a separate branch without consuming a preparation.
+  Open the pull request separately in the destination repository.
+- `discard` removes local preparation references immediately, even if the
+  configuration file is unavailable. It has no preview or confirmation.
+
+For `init`, `publish` and `review`, start with `--dry-run` to preview
+without pushing. Using `--yes` authorizes a real push without prompting.
+The two flags are mutually exclusive.
+
 ## Output formats
 
 Use the same output options with `doctor`, `list`, `status` (including
@@ -117,8 +158,7 @@ for details.
 
 ## Local checks
 
-Use `nomade-dist --help` to list commands and append `--help` to
-a command for its options. Start with these local checks:
+Start with these local checks:
 
 ```sh
 nomade-dist doctor
