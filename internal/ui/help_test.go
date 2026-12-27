@@ -502,3 +502,73 @@ func TestRenderHelpSectionsSharedWidth(t *testing.T) {
 		)
 	}
 }
+
+// TestRenderHelpWarning verifies that warning sections preserve
+// indentation and apply the warning color exclusively to the
+// heading without modifying explanatory content.
+func TestRenderHelpWarning(t *testing.T) {
+	t.Parallel()
+
+	style := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(WarningColor))
+
+	tests := []struct {
+		name  string
+		lines []string
+		color bool
+		want  string
+	}{
+		{
+			name: "nil lines",
+		},
+		{
+			name:  "empty lines",
+			lines: []string{},
+		},
+		{
+			name:  "empty warning with color",
+			color: true,
+		},
+		{
+			name: "single line",
+			lines: []string{
+				"Verify the destination.",
+			},
+			want: "Warning:\n" +
+				"  Verify the destination.",
+		},
+		{
+			name: "multiple lines",
+			lines: []string{
+				"Verify the destination.",
+				"Review the extracted history.",
+			},
+			want: "Warning:\n" +
+				"  Verify the destination.\n" +
+				"  Review the extracted history.",
+		},
+		{
+			name: "colored warning heading",
+			lines: []string{
+				"Verify the destination.",
+				"Review the extracted history.",
+			},
+			color: true,
+			want: style.Render("Warning:") + "\n" +
+				"  Verify the destination.\n" +
+				"  Review the extracted history.",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := RenderHelpWarning(tt.lines, tt.color)
+
+			if got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
+	}
+}

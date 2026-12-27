@@ -134,6 +134,29 @@ func RenderHelpFooter(message string, color bool) string {
 	return colorize(message, MutedColor, color)
 }
 
+// RenderHelpWarning renders a warning section with a semantic
+// heading and indented explanatory lines.
+//
+// Only the heading receives the warning color. Warning content
+// retains the native terminal foreground for readability.
+//
+// Empty warning sections produce no output.
+func RenderHelpWarning(lines []string, color bool) string {
+	if len(lines) == 0 {
+		return ""
+	}
+
+	heading := colorize("Warning:", WarningColor, color)
+
+	content := make([]string, 0, len(lines))
+
+	for _, line := range lines {
+		content = append(content, "  "+line)
+	}
+
+	return heading + "\n" + strings.Join(content, "\n")
+}
+
 // helpLabelWidth returns the widest visible label across
 // the supplied help entries, measured in terminal cells.
 func helpLabelWidth(entries []HelpEntry) int {

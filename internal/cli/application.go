@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -99,13 +98,12 @@ func run(
 	}
 
 	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-		fmt.Fprintf(
+		return printCommandHelp(
 			stdout,
-			"Usage: nomade-dist %s [--plain | --json [--pretty]] [--no-color] [--verbose]\n",
+			stderr,
+			command,
 			syntax,
 		)
-
-		return exitSuccess
 	}
 
 	name, opts, failure := parseCommand(command, args[1:])
