@@ -239,6 +239,10 @@ func TestInitPreservesOtherPackagePreparation(t *testing.T) {
 		"--plain",
 	)
 
+	if code != exitSuccess {
+		t.Fatalf("prepare Core: %s", diagnostic)
+	}
+
 	// Capture both preparation references before initialization.
 	before := f.preparationSnapshot("core")
 
