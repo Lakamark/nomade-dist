@@ -7,6 +7,20 @@ commands, configuration formats and output contracts may change.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-27
+
+This alpha adds a first-publication workflow for empty repositories
+and makes package status easier to inspect in the terminal.
+
+- Refresh interactive output for `doctor`, `list`, `status` and `status --all`
+  with tables, status indicators and timing summaries.
+- Add `--json --pretty` for indented JSON. Supported terminals can
+  highlight pretty JSON. Redirected JSON contains no ANSI colors.
+- Handle delayed Windows interrupts consistently during confirmation
+  for `init`, `publish` and `review`.
+- Document [security reporting](https://github.com/Lakamark/nomade-dist/security/policy)
+  and configure weekly dependency checks for Go and GitHub Actions.
+
 - Add [detailed help](docs/commands/README.md#built-in-help) for all eight
   commands with aligned options, examples and warnings. Both `-h` and
   `--help` work without a repository and produce plain text in pipes.
